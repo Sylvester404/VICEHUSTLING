@@ -1,0 +1,2310 @@
+diff --color -ruN a/drug_locales/README.txt b/drug_locales/README.txt
+--- a/drug_locales/README.txt	1969-12-31 21:00:00.000000000 -0300
++++ b/drug_locales/README.txt	2026-12-23 21:11:10.507641724 -0300
+@@ -0,0 +1,59 @@
++DRUG MOD - LANGUAGES
++====================
++
++English is the source text and the fallback. Every word the mod shows in the TRAP app
++(drug_menu.luau), on the HUD, in the tips and tutorial (drug_ui.luau) and in the Plug's phone
++calls (drug_phone.luau) goes through lib\drug_i18n.luau. A sentence a language does not have
++shows in English, so a half-finished language never breaks anything.
++
++(Not translated on purpose: the other drug_*.luau scripts - their prompts, the Cook's and
++Cooker's lists, and the texts they send to the HUD stay English - and drug_tile.luau.)
++
++CHOOSING A LANGUAGE
++-------------------
++Edit  scripts\lib\drug_language.luau  (a small Lua table; there is no file-reading API in
++VISE, so the setting is a file the scripts require). Save, then reload the scripts or restart
++the game.
++
++    language = "auto"     follow the game's language (this is the shipped default)
++    language = "pt-BR"    pin Brazilian Portuguese, whatever the game says
++    language = "en"       pin English
++    accents  = true       false: strip accents (only if the game draws them wrongly)
++
++A pinned language always wins over the game's. Spelling is forgiving: pt-BR, pt_br, PT-br, pt.
++
++"auto" asks the game (LOCALIZATION::GET_CURRENT_LANGUAGE) and matches the answer to a language
++by the hash of its tag, the way LeonidaExchange does, and also accepts GTA V's small ids.
++It logs what it saw in vise.log, for example:
++    drug_i18n: auto: the game says 3214565211 -> pt-BR (try 1)
++    drug_i18n: language in use: pt-BR (auto)
++If the game says something the mod does not know, it asks again for a while and then stays in
++English. If that happens, send the raw number from the log, or pin the language.
++
++ADDING A LANGUAGE
++-----------------
++1. Copy scripts\lib\drug_loc_pt_BR.luau to scripts\lib\drug_loc_<tag>.luau, with the tag's
++   "-" written "_": drug_loc_de.luau, drug_loc_es_MX.luau, drug_loc_fr.luau ...
++   (Files go in scripts\lib because that is where scripts can require() modules from; a .luau
++   file straight in scripts\ would be run as a script.)
++2. Translate the right-hand side of every line:   ["English sentence"] = "Your language",
++   - Keep {name} placeholders exactly as they are; you may move them (word order is yours).
++   - Keep the sentence's own spaces, "\"" escapes and button words (LB, LT, Y, A, B, U, O).
++   - Do not leave a standalone capital A or B in text that shows controller hints: the app turns
++     those into the PlayStation button names.
++   - A line you delete or leave out shows English.
++3. Pin it with language = "<tag>" in drug_language.luau. For "auto" the tag must be one the
++   table VARIANTS in lib\drug_i18n.luau knows (en fr de it es-ES es-MX pt-BR pt-PT pl ru ko ja
++   zh-CN zh-TW); add a line there for any other.
++
++LIMITS TO KNOW
++--------------
++- The mod draws the TRAP app, the HUD cards and the stash with its own letters, which are
++  ASCII only (95 glyphs). Text drawn that way has its accents folded (a -> a, c -> c) at run
++  time. The game's own help box, notices, objective line, phone and map keep the accents.
++  A language that needs other scripts (Cyrillic, CJK) would need a new font first.
++- The app is narrow. Keep page names and short labels about as long as the English ones.
++- A tutorial step must stay under 250 bytes with its "Tutorial 12/59: " prefix; accented
++  letters count as two bytes. The game cuts a longer notice.
++- Item and drug names (Weed, Cocaine, Percocets ...) are shown as the other scripts spell them
++  and are not translated; add a line ["Weed"] = "..." to translate them where the app shows them.
+diff --color -ruN a/drug_menu.luau b/drug_menu.luau
+--- a/drug_menu.luau	2026-12-23 21:11:10.500298422 -0300
++++ b/drug_menu.luau	2026-12-23 21:11:10.504510176 -0300
+@@ -84,6 +84,36 @@
+ }
+ 
+ local TAG = "drug_menu: "
++-- The mod's words: lib\drug_i18n.luau (English when it is missing). See drug_locales\README.txt.
++CONFIG.tr, CONFIG.trf, CONFIG.trn, CONFIG.trnf, CONFIG.fold = (function()
++	local ok, m = pcall(require, "drug_i18n")
++	if ok and type(m) == "table" and type(m.T) == "function" and type(m.F) == "function" then
++		return m.T, m.F, m.N, m.NF, m.fold
++	end
++	local function plain(en, vars)
++		return (string.gsub(en, "{([%w_]+)}", function(k)
++			if vars ~= nil and vars[k] ~= nil then
++				return tostring(vars[k])
++			end
++			return nil
++		end))
++	end
++	local function plural(one, other, n, vars)
++		local v = { n = n }
++		for k, x in vars or {} do
++			v[k] = x
++		end
++		return plain(n == 1 and one or other, v)
++	end
++	return plain, plain, plural, plural, function(s) return s end
++end)()
++CONFIG.dist = (function()
++	local ok, m = pcall(require, "drug_i18n")
++	if ok and type(m) == "table" and type(m.dist) == "function" then
++		return m.dist
++	end
++	return function(n) return (tonumber(n) or 0) .. " m" end
++end)()
+ 
+ do
+ 	local ok, available = pcall(vise.ui.available)
+@@ -928,7 +958,7 @@
+ 
+ -- A customer's text ("O"), the order under way ("J"): also as the phone shows them.
+ local STAGE = { "Follow the waypoint.", "They are waiting: hand over.", "Get out and walk up.",
+-	"Coming over to your car.", "Lock on to them to sell.", "In your car: hand over." }
++	"Coming over to your car.", "Lock on to them to sell.", "In your car: hand over." }   -- drawn through trf (lib\drug_i18n.luau)
+ -- Set 166 ("sell lean per set thats what it should be called not grams", "one set should cost 90"):
+ -- Purple Drank is counted in sets. The other scripts say "5 g of Purple Drank"; it is shown as
+ -- "5 deuces of Purple Drank" ("1 deuce of ...", and "12 deuces left"); set 168: deuces, was sets.
+@@ -965,12 +995,21 @@
+ 		job_lock = job_on and parts[6] == "4"
+ 		if job_on and not offer_on then
+ 			m_who, m_right = parts[2], money(tonumber(parts[5]) or 0)
+-			m1 = sets(parts[3] .. (parts[4] == "THC Vapes" and " " or " g of ") .. parts[4])
+-			m2 = STAGE[(tonumber(parts[6]) or 0) + 1] or ""
++			local qn, qd = parts[3], CONFIG.trf(parts[4])
++			if parts[4] == "Purple Drank" then
++				m1 = qn == "1" and CONFIG.trf("{n} deuce of {drug}", { n = qn, drug = qd }) or CONFIG.trf("{n} deuces of {drug}", { n = qn, drug = qd })
++			elseif parts[4] == "THC Vapes" then
++				m1 = CONFIG.trf("{n} {drug}", { n = qn, drug = qd })
++			else
++				m1 = CONFIG.trf("{n} g of {drug}", { n = qn, drug = qd })
++			end
++			m1 = sets(m1)
++			m2 = STAGE[(tonumber(parts[6]) or 0) + 1]
++			m2 = m2 and CONFIG.trf(m2) or ""
+ 			if parts[8] == "w" and parts[6] == "0" then        -- set 200: a walk-up on his way
+-				m2 = "Coming over to you."
++				m2 = CONFIG.trf("Coming over to you.")
+ 			end
+-			m3 = parts[7] == "1" and "Handing over..." or "Paid when you hand it over."
++			m3 = parts[7] == "1" and CONFIG.trf("Handing over...") or CONFIG.trf("Paid when you hand it over.")
+ 		end
+ 	end
+ end
+@@ -1027,6 +1066,53 @@
+ 	return false
+ end)()
+ 
++-- Row labels sent by the other scripts (English). Exact sentence first; then the sentence with its
++-- numbers made {n1}, {n2}...; then a few patterns that hold a name ("Owed to Slim").
++do
++local ROW_PATTERNS = {
++	{ "^Owed to (.+)$", "Owed to {a}" },
++	{ "^Hire (.+) cook$", "Hire {a} cook" },
++	{ "^Plug, (.+)$", "Plug, {a}" },
++	{ "^Undercut, (.+)$", "Undercut, {a}" },
++	{ "^Import (.+)$", "Import {a}" },
++	{ "^Supply (.+)$", "Supply {a}" },
++	{ "^Supply at (.+)$", "Supply at {a}" },
++	{ "^Corners at (.+)$", "Corners at {a}" },
++	{ "^(.+) truce(!?)$", "{a} truce{b}" },
++	{ "^(.+) tax (%d+)%%, (%a+)$", "{a} tax {b}%, {c}" },
++	{ "^War (.+), (%d+) left$", "War {a}, {b} left" },
++}
++CONFIG.row_name = function(name)
++	local t = CONFIG.trf(name)
++	if t ~= name then
++		return t
++	end
++	local vars, i = {}, 0
++	local tpl = string.gsub(name, "%d+", function(n)
++		i += 1
++		vars["n" .. i] = n
++		return "{n" .. i .. "}"
++	end)
++	if tpl ~= name then
++		local t2 = CONFIG.trf(tpl, vars)
++		if t2 ~= name then
++			return t2
++		end
++	end
++	for _, p in ROW_PATTERNS do
++		local a, b, c = string.match(name, p[1])
++		if a ~= nil then
++			local v = { a = CONFIG.trf(a), b = b and CONFIG.trf(b) or "", c = c and CONFIG.trf(c) or "" }
++			local t3 = CONFIG.trf(p[2], v)
++			if t3 ~= string.gsub(p[2], "{(%w+)}", function(k) return v[k] end) then
++				return t3
++			end
++		end
++	end
++	return name
++end
++end
++
+ -- ---- Building the rows ----
+ -- A hint as a PlayStation pad names its buttons: every LB, A and B standing alone.
+ local function P(s)
+@@ -1046,51 +1132,51 @@
+ -- the page TURF WARS instead, the rows from the other scripts whose name starts with "#".
+ local function page_orders(turf)
+ 	for name, price, can, word in string.gmatch(turf and inbox.C or "", "#([^|:]+):(%d+):(%d):(%a+)") do
+-		row(AT.pin, name, can == "2" and price .. " m" or can == "3" and price .. " d" or money(tonumber(price)), "p|" .. word, can == "0" or can == "3")
++		row(AT.pin, CONFIG.row_name(name), can == "2" and CONFIG.dist(price) or can == "3" and price .. " d" or money(tonumber(price)), "p|" .. word, can == "0" or can == "3")
+ 	end
+ 	if turf then
+-		note1, note2 = "Gang blocks", "Pay, supply, or take the block."
++		note1, note2 = CONFIG.trf("Gang blocks"), CONFIG.trf("Pay, supply, or take the block.")
+ 		return
+ 	end
+-	note1, note1r = tier_name, money(earned)
+-	note2 = sales .. (sales == 1 and " sale" or " sales")
++	note1, note1r = CONFIG.trf(tier_name), money(earned)
++	note2 = CONFIG.trnf("{n} sale", "{n} sales", sales)
+ 	if next_at > 0 then
+-		note2r = next_sells .. " at " .. money(next_at)
++		note2r = CONFIG.trf("{tier} at {price}", { tier = CONFIG.trf(next_sells), price = money(next_at) })
+ 		frac = math.clamp((earned - tier_at) / math.max(1, next_at - tier_at), 0, 1)
+ 	else
+-		note2r, frac = "top of the game", 1
++		note2r, frac = CONFIG.trf("top of the game"), 1
+ 	end
+ 	if type(inbox.Y) == "string" then       -- set 237: how people talk about you, no dollars to the next
+ 		local a, b = string.match(inbox.Y, "^Y|([^|]*)|([^|]*)")
+-		note1, note2r, frac = a or tier_name, b or "", -1
++		note1, note2r, frac = a and CONFIG.trf(a) or CONFIG.trf(tier_name), b and CONFIG.trf(b) or "", -1
+ 	end
+ 	local yes, no = use_pad and P("LB+A") or "Y", use_pad and P("LB+B") or "N"
+ 	local take = (use_pad and CONFIG.take_lone ~= false) and P("A") or yes      -- set 238
+-	row(AT.text, dealing and "Stop dealing" or "Start dealing", dealing and "ON" or "OFF", "o|deal")
++	row(AT.text, dealing and CONFIG.trf("Stop dealing") or CONFIG.trf("Start dealing"), dealing and "ON" or "OFF", "o|deal")
+ 	-- Set 200 ("select on the app post up"): drug_orders.luau says "U|<posted 0/1>|<on your corner 0/1>".
+ 	local posted = string.sub(inbox.U or "", 3, 3) == "1"
+-	row(AT.pin, posted and "Stop posting up" or "Post up", posted and (string.sub(inbox.U, 5, 5) == "1" and "CORNER" or "ON") or "OFF", "o|post")
++	row(AT.pin, posted and CONFIG.trf("Stop posting up") or CONFIG.trf("Post up"), posted and (string.sub(inbox.U, 5, 5) == "1" and CONFIG.trf("CORNER") or "ON") or "OFF", "o|post")
+ 	local h = inbox.lh or 2
+ 	if offer_on then
+-		row(AT.cash, "Take it now", take, "o|yes")
+-		row(AT.pin, "Book it for " .. ((inbox.times or {})[h] or "later"), "+" .. h .. " h", "o|later|" .. h)
+-		row(AT.dot, "Another time", "", "ui|later")
+-		row(AT.dot, "Ignore it", no, "o|no")
++		row(AT.cash, CONFIG.trf("Take it now"), take, "o|yes")
++		row(AT.pin, CONFIG.trf("Book it for {time}", { time = (inbox.times or {})[h] or CONFIG.trf("later") }), "+" .. h .. " h", "o|later|" .. h)
++		row(AT.dot, CONFIG.trf("Another time"), "", "ui|later")
++		row(AT.dot, CONFIG.trf("Ignore it"), no, "o|no")
+ 	elseif job_on then
+-		row(AT.cash, "Hand over", (job_lock and use_pad) and "" or yes, "d|hand")
+-		row(AT.pin, "Waypoint again", "", "d|way")
+-		row(AT.dot, "Cancel the order", no, "d|cancel")
++		row(AT.cash, CONFIG.trf("Hand over"), (job_lock and use_pad) and "" or yes, "d|hand")
++		row(AT.pin, CONFIG.trf("Waypoint again"), "", "d|way")
++		row(AT.dot, CONFIG.trf("Cancel the order"), no, "d|cancel")
+ 	end
+ 	-- Your other orders: picking one starts it (when it is time).
+ 	for i, e in inbox.queue or {} do
+ 		local who, drug, _, when, m = string.match(e, "^(.-);(.-);(.-);(.-);(%d+)")
+ 		if who ~= nil then
+-			row(AT[drug] or AT.cash, who, when .. "  " .. m .. " m", "o|go|" .. i)
++			row(AT[drug] or AT.cash, CONFIG.trf(who), when .. "  " .. CONFIG.dist(m), "o|go|" .. i)
+ 		end
+ 	end
+ 	for name, price, can, word in string.gmatch(inbox.C or "", "|([^#@|:][^|:]*):(%d+):(%d):(%a+)") do
+ 		-- set 189v: imports are here too; their "2" rows are metres or minutes, as on SPOTS
+-		row(AT.cash, name, can == "2" and price .. " m" or money(tonumber(price)), "p|" .. word, can == "0")
++		row(AT.cash, CONFIG.row_name(name), can == "2" and CONFIG.dist(price) or money(tonumber(price)), "p|" .. word, can == "0")
+ 	end
+ end
+ 
+@@ -1102,52 +1188,53 @@
+ 			on += 1
+ 		end
+ 	end
+-	note1, note1r = "On you", on .. " of " .. #NAMES .. " on"
+-	note2 = "Customers ask for what is on."
+-	row(AT.dot, on == #NAMES and "Switch all off" or "Switch all on", "", "o|sell|0")
++	note1, note1r = CONFIG.trf("On you"), CONFIG.trf("{on} of {total} on", { on = on, total = #NAMES })
++	note2 = CONFIG.trf("Customers ask for what is on.")
++	row(AT.dot, on == #NAMES and CONFIG.trf("Switch all off") or CONFIG.trf("Switch all on"), "", "o|sell|0")
+ 	for i, name in NAMES do
+ 		local off = skip // 2 ^ (i - 1) % 2 >= 1
+-		row(AT[name], name, grams[i] .. (i == 9 and "   " or i == 8 and " deuces   " or " g   ") .. (off and "OFF" or " ON"), "o|sell|" .. i, off)
++		row(AT[name], CONFIG.trf(name), grams[i] .. (i == 9 and "   " or i == 8 and (" " .. CONFIG.trf("deuces") .. "   ") or " g   ") .. (off and "OFF" or " ON"), "o|sell|" .. i, off)
+ 	end
+ end
+ 
+ -- The phone, SPOTS: your kitchens and where the Plug stands.
+ local function page_spots()
+-	note1 = kitchens .. (kitchens == 1 and " drug lab" or " drug labs")
+-	note1r = in_kitchen and "at a drug lab" or ""
++	note1 = CONFIG.trnf("{n} drug lab", "{n} drug labs", kitchens)
++	note1r = in_kitchen and CONFIG.trf("at a drug lab") or ""
+ 	if not plug_placed then
+-		note2 = "The Plug has no spot yet."
++		note2 = CONFIG.trf("The Plug has no spot yet.")
+ 	elseif plug_near then
+-		note2 = "You are with the Plug."
++		note2 = CONFIG.trf("You are with the Plug.")
+ 	else
+-		note2 = "The Plug: " .. plug_m .. " m " .. (COMPASS[plug_dir] or "north")
++		note2 = CONFIG.trf("The Plug: {m} m {dir}", { m = plug_m, dir = CONFIG.trf(COMPASS[plug_dir] or "north") })
+ 	end
+-	row(AT.pot, in_kitchen and "Remove this drug lab" or "Set up a drug lab here", (in_kitchen or inbox.in_house) and "" or "trap house only", "k|mark",
++	row(AT.pot, in_kitchen and CONFIG.trf("Remove this drug lab") or CONFIG.trf("Set up a drug lab here"), (in_kitchen or inbox.in_house) and "" or CONFIG.trf("trap house only"), "k|mark",
+ 		not (in_kitchen or inbox.in_house))
+ 	if plug_placed ~= "2" then
+-		row(AT.plug, plug_placed and "Move the Plug here" or "Put the Plug here", "", "p|place")
++		row(AT.plug, plug_placed and CONFIG.trf("Move the Plug here") or CONFIG.trf("Put the Plug here"), "", "p|place")
+ 	end
+ 	if plug_placed then
+-		row(AT.pin, "Waypoint to the Plug", "", "p|way")
++		row(AT.pin, CONFIG.trf("Waypoint to the Plug"), "", "p|way")
+ 	end
+ 	-- set 121: trap houses (drug_trap.luau's "@" rows)
+ 	for name, n, can, word in string.gmatch(inbox.C or "", "@([^|:]+):(%d+):(%d):(%a+)") do
+-		row(AT.pot, name, can == "2" and n .. " m" or can == "3" and "here" or money(tonumber(n)), "p|" .. word, can == "0")
++		row(AT.pot, CONFIG.row_name(name), can == "2" and CONFIG.dist(n) or can == "3" and CONFIG.trf("here") or money(tonumber(n)), "p|" .. word, can == "0")
+ 	end
+-	row(AT.dot, "Tutorial on / off", "", "t|tut")
++	row(AT.dot, CONFIG.trf("Tutorial on / off"), "", "t|tut")
++	row(AT.dot, CONFIG.trf("Gang zones: all / discover / off"), "", "t|blk")
+ end
+ 
+ -- The phone, LINE: who has your number, their drug, loyalty (0 to 10) and what they bought.
+ local function page_line()
+ 	if inbox.tk then inbox.tk.rows(inbox.Z, row, AT.cash, money) end      -- set 237: "Owes you", when somebody does
+ 	local line = inbox.list or {}
+-	note1, note1r = "Your line", #line .. (#line == 1 and " person" or " people")
+-	note2, note2r = "Loyalty 5+ never robs you.", ""
++	note1, note1r = CONFIG.trf("Your line"), CONFIG.trnf("{n} person", "{n} people", #line)
++	note2, note2r = CONFIG.trf("Loyalty 5+ never robs you."), ""
+ 	if inbox.bn then     -- set 237: a new number (shown once drug_orders.luau says it can be had)
+ 		inbox.bn.row(row, AT, inbox, tick, money)
+ 	end
+ 	if #line == 0 then
+-		row(AT.dot, "Offer people samples", "", nil, true)
++		row(AT.dot, CONFIG.trf("Offer people samples"), "", nil, true)
+ 	end
+ 	if inbox.sd == nil then        -- set 237 (loyalty): a word for the number (lib\drug_loyalty.luau)
+ 		local ok, m = pcall(require, "drug_loyalty")
+@@ -1156,26 +1243,26 @@
+ 	end
+ 	note2 = inbox.sd and inbox.sd.note or note2
+ 	for _, c in line do
+-		row(AT[c[3]] or AT.dot, c[1], inbox.sd and inbox.sd.row(c[4], c[2]) or c[4] .. " bought   " .. c[2] .. "/10", nil, c[2] < 2)
++		row(AT[c[3]] or AT.dot, c[1], inbox.sd and inbox.sd.row(c[4], c[2]) or CONFIG.trf("{n} bought   {loyalty}/10", { n = c[4], loyalty = c[2] }), nil, c[2] < 2)
+ 	end
+ end
+ 
+ -- The kitchen's own menu.
+ local function page_kitchen()
+-	note1 = "On you, stashed here (safe if you die), items carried."
+-	note2 = "Break ounces down, pack joints and baggies, stash."
++	note1 = CONFIG.trf("On you, stashed here (safe if you die), items carried.")
++	note2 = CONFIG.trf("Break ounces down, pack joints and baggies, stash.")
+ 	if pick > 0 then
+-		note2 = (mode == 4 and "Stash" or "Take out") .. " how much " .. NAMES[pick] .. "? Set it, then "
+-			.. (use_pad and P("A") or "U") .. "."
++		local vars = { drug = CONFIG.trf(NAMES[pick]), key = use_pad and P("A") or "U" }
++		note2 = mode == 4 and CONFIG.trf("Stash how much {drug}? Set it, then {key}.", vars) or CONFIG.trf("Take out how much {drug}? Set it, then {key}.", vars)
+ 	end
+-	row(AT.pot, (use_pad and P("A") or "U") .. " on a drug does", MODES[mode], "ui|mode")
+-	row(AT.pin, "Remove this drug lab", "", "k|mark")
++	row(AT.pot, CONFIG.trf("{key} on a drug does", { key = use_pad and P("A") or "U" }), CONFIG.trf(MODES[mode]), "ui|mode")
++	row(AT.pin, CONFIG.trf("Remove this drug lab"), "", "k|mark")
+ 	for i, name in NAMES do
+-		local g = i == 9 and "" or i == 8 and " deuces" or " g"      -- set 166: Purple Drank in sets (set 168: deuces)
++		local g = i == 9 and "" or i == 8 and (" " .. CONFIG.trf("deuces")) or " g"      -- set 166: Purple Drank in sets (set 168: deuces)
+ 		if i == pick then
+-			row(AT[name], name, "< " .. amount .. g .. " of " .. (mode == 4 and grams[i] or kept[i]) .. " >", VERBS[mode] .. i)
++			row(AT[name], CONFIG.trf(name), CONFIG.trf("< {amount}{unit} of {total} >", { amount = amount, unit = g, total = mode == 4 and grams[i] or kept[i] }), VERBS[mode] .. i)
+ 		else
+-			row(AT[name], name, grams[i] .. g .. "   " .. kept[i] .. g .. " stashed   " .. carried[i] .. " carried", VERBS[mode] .. i,
++			row(AT[name], CONFIG.trf(name), CONFIG.trf("{have}   {kept} stashed   {carried} carried", { have = grams[i] .. g, kept = kept[i] .. g, carried = carried[i] }), VERBS[mode] .. i,
+ 				grams[i] == 0 and carried[i] == 0 and kept[i] == 0)
+ 		end
+ 	end
+@@ -1183,13 +1270,13 @@
+ 
+ -- The Plug's own menu.
+ local function page_plug()
+-	note1 = (p_name.who or "The Plug") .. " restocks every day, more as your rep grows."
+-	note2 = "Paid from the cash you carry."
++	note1 = CONFIG.trf("{who} restocks every day, more as your rep grows.", { who = p_name.who or CONFIG.trf("The Plug") })
++	note2 = CONFIG.trf("Paid from the cash you carry.")
+ 	local n = many and CONFIG.bulk or 1
+-	row(AT.cash, (use_pad and P("A") or "U") .. " on a drug buys", tostring(n), "ui|many")
++	row(AT.cash, CONFIG.trf("{key} on a drug buys", { key = use_pad and P("A") or "U" }), tostring(n), "ui|many")
+ 	for i = 1, p_count do
+ 		if p_price[i] > 0 then      -- set 182: 0 = this plug does not sell it
+-			row(AT[p_name[i]] or AT.dot, p_name[i], money(p_price[i]) .. "   " .. p_left[i] .. " left", "p|buy|" .. i .. "|" .. n, p_left[i] == 0)
++			row(AT[p_name[i]] or AT.dot, CONFIG.trf(p_name[i]), money(p_price[i]) .. "   " .. CONFIG.trf("{n} left", { n = p_left[i] }), "p|buy|" .. i .. "|" .. n, p_left[i] == 0)
+ 		end
+ 	end
+ end
+@@ -1199,10 +1286,10 @@
+ 	rows = 0
+ 	note1r, note2r, frac = "", "", -1
+ 	if kind == 1 then
+-		foot = use_pad and P("D-pad move   A select   B close") or "I K move  J L page  U  O close"
++		foot = use_pad and P(CONFIG.trf("D-pad move   A select   B close")) or CONFIG.trf("I K move  J L page  U  O close")
+ 	else
+-		foot = use_pad and P("MOVE  D-pad        SELECT  A        CLOSE  B")
+-			or "MOVE  I K     SELECT  U     CLOSE  O"
++		foot = use_pad and P(CONFIG.trf("MOVE  D-pad        SELECT  A        CLOSE  B"))
++			or CONFIG.trf("MOVE  I K     SELECT  U     CLOSE  O")
+ 	end
+ 	if pick > 0 then
+ 		local max = (open and kind == 2 and mode >= 4) and (mode == 4 and grams[pick] or kept[pick]) or 0
+@@ -1210,8 +1297,8 @@
+ 			pick = 0
+ 		else
+ 			amount = math.clamp(amount, 1, max)
+-			foot = use_pad and P("AMOUNT  D-pad (up/down 10)     OK  A     BACK  B")
+-				or "AMOUNT  J L   BY 10  I K     OK  U     BACK  O"
++			foot = use_pad and P(CONFIG.trf("AMOUNT  D-pad (up/down 10)     OK  A     BACK  B"))
++				or CONFIG.trf("AMOUNT  J L   BY 10  I K     OK  U     BACK  O")
+ 		end
+ 	end
+ 	if kind == 2 then
+@@ -1250,7 +1337,7 @@
+ local function send(cmd)
+ 	local ok, heard = pcall(vise.events.emit, "drug_cmd", cmd)
+ 	if not ok or type(heard) ~= "number" or heard < 1 then
+-		pcall(vise.events.emit, "drug_state", "M|Nothing answered: the other drug scripts are not running.")
++		pcall(vise.events.emit, "drug_state", "M|" .. CONFIG.tr("Nothing answered: the other drug scripts are not running."))
+ 	end
+ end
+ 
+@@ -1365,7 +1452,7 @@
+ 	R(0, 0, 440, height - 6, 0, 0, 0, 185, 2)
+ 	R(0, 0, 440, 3, ACCENT[a], ACCENT[a + 1], ACCENT[a + 2], 255, 1)
+ 	icon(kind == 2 and AT.pot or AT.plug, 12, 7)
+-	T(42, 12, kind == 2 and "KITCHEN" or "THE PLUG", 255, 255, 255, 255)
++	T(42, 12, kind == 2 and CONFIG.trf("KITCHEN") or CONFIG.trf("THE PLUG"), 255, 255, 255, 255)
+ 	R(8, 33, 424, 1, 255, 255, 255, 30, 0)
+ 	T(14, 40, note1, 255, 255, 255, 255)
+ 	T(14, 58, note2, 200, 200, 205, 255)
+@@ -1557,13 +1644,16 @@
+ 	T(15, REAL and 30 or 37, name, 255, 255, 255, 255, true)
+ 	if dealing then
+ 		R(nx, 38, 4 * CW + 7, 11, 245, 96, 160, 255, 5)
+-		T(nx + 4, 37, "LIVE", 12, 12, 17, 255)
++		T(nx + 4, 37, CONFIG.trf("LIVE"), 12, 12, 17, 255)
+ 	end
+ 	text_right(PW - 15, 37, clock, 165, 167, 180)
+ 	-- The pages: five pills across, the one you are on filled.
+-	local tx = 13
++	local tx, tl = 13, 0
++	for i = 1, #PAGES do
++		tl += #CONFIG.trf(PAGES[i] == "TURF WARS" and "TURF" or PAGES[i])
++	end
+ 	for i = 1, #PAGES do
+-		local nm = PAGES[i] == "TURF WARS" and "TURF" or PAGES[i]
++		local nm = CONFIG.trf(PAGES[i] == "TURF WARS" and "TURF" or PAGES[i])
+ 		local w = #nm * CW + 9
+ 		if i == page then
+ 			R(tx, 55, w, 15, 245, 96, 160, 255, 5)
+@@ -1571,7 +1661,7 @@
+ 		else
+ 			T(tx + 5, 56, nm, 130, 132, 146, 255)
+ 		end
+-		tx += w + (PW - 26 - 24 * CW - 45) / 4
++		tx += w + math.max(2, (PW - 26 - tl * CW - 45) / 4)
+ 	end
+ 	-- How you stand, and the heat.
+ 	local n = (PW - 42) // CW
+@@ -1598,10 +1688,10 @@
+ 		hr, hg, hb = 235, 70, 80
+ 	end
+ 	bub(y, y + 19, 3)
+-	T(21, y + 2, "HEAT", 112, 114, 128, 255)
++	T(21, y + 2, CONFIG.trf("HEAT"), 112, 114, 128, 255)
+ 	R(52, y + 7.5, 100, 3, 52, 53, 70, 255, 1.5)
+ 	R(52, y + 7.5, math.clamp(tonumber(h[2]) or 0, 2, 100), 3, hr, hg, hb, 255, 1.5)
+-	text_right(PW - 21, y + 2, (h[4] or "") .. " " .. (h[2] or 0), hr, hg, hb)
++	text_right(PW - 21, y + 2, CONFIG.trf(h[4] or "") .. " " .. (h[2] or 0), hr, hg, hb)
+ 	y += 24
+ 	if page == 1 and (offer_on or job_on) then
+ 		-- The customer's text, or the order, as a message.
+@@ -1986,7 +2076,7 @@
+ 		toggle = false
+ 		if tick - nag > 200 then
+ 			nag = tick
+-			pcall(vise.events.emit, "drug_state", "M|Take out your phone: " .. CONFIG.app_name .. " is on " .. (CONFIG.tile and "its home screen." or "it."))
++			pcall(vise.events.emit, "drug_state", "M|" .. (CONFIG.tile and CONFIG.tr("Take out your phone: {app} is on its home screen.", { app = CONFIG.app_name }) or CONFIG.tr("Take out your phone: {app} is on it.", { app = CONFIG.app_name })))
+ 		end
+ 	elseif not open and spot > 0 and (p_spot or k_use) then
+ 		if not p_spot then
+@@ -2132,8 +2222,11 @@
+ 		face_ok, phone_ent = false, nil
+ 	end
+ 	if tick == 260 then
+-		pcall(vise.events.emit, "drug_state", "M|The " .. CONFIG.app_name .. " app is on your phone: take it out, "
+-			.. (CONFIG.tile and "pick it on the home screen." or "press " .. (ps and "Triangle." or (use_pad and "Y." or "O (Triangle on a pad)."))))
++		local v = { app = CONFIG.app_name }
++		pcall(vise.events.emit, "drug_state", "M|" .. (CONFIG.tile and CONFIG.tr("The {app} app is on your phone: take it out, pick it on the home screen.", v)
++			or ps and CONFIG.tr("The {app} app is on your phone: take it out, press Triangle.", v)
++			or use_pad and CONFIG.tr("The {app} app is on your phone: take it out, press Y.", v)
++			or CONFIG.tr("The {app} app is on your phone: take it out, press O (Triangle on a pad).", v)))
+ 	end
+ 	if tick == 2 then
+ 		pcall(vise.events.emit, "drug_lists_ask", "")
+diff --color -ruN a/drug_phone.luau b/drug_phone.luau
+--- a/drug_phone.luau	2026-12-23 21:11:10.500465117 -0300
++++ b/drug_phone.luau	2026-12-23 21:11:10.504643939 -0300
+@@ -45,6 +45,29 @@
+ }
+ 
+ local TAG = "drug_phone: "
++-- The mod's words: lib\drug_i18n.luau (English when it is missing). See drug_locales\README.txt.
++local tr = (function()
++	local ok, m = pcall(require, "drug_i18n")
++	if ok and type(m) == "table" and type(m.T) == "function" and type(m.F) == "function" then
++		return m.T, m.F, m.N, m.NF, m.fold
++	end
++	local function plain(en, vars)
++		return (string.gsub(en, "{([%w_]+)}", function(k)
++			if vars ~= nil and vars[k] ~= nil then
++				return tostring(vars[k])
++			end
++			return nil
++		end))
++	end
++	local function plural(one, other, n, vars)
++		local v = { n = n }
++		for k, x in vars or {} do
++			v[k] = x
++		end
++		return plain(n == 1 and one or other, v)
++	end
++	return plain, plain, plural, plural, function(s) return s end
++end)()
+ local COMPASS = { "north", "north-east", "east", "south-east", "south", "south-west", "west", "north-west" }
+ local said = {}
+ local probed, off = false, false
+@@ -81,7 +104,7 @@
+ -- What the Plug says on the phone: where he is, and the dearest things he has left today.
+ local function plug_words()
+ 	if PLUG.spot == 0 then
+-		return "The Plug: I'm not set up anywhere yet. Hit me up later."
++		return tr("The Plug: I'm not set up anywhere yet. Hit me up later.")
+ 	end
+ 	local items = {}
+ 	for name, price, left in string.gmatch(PLUG.stock, "([^:,]+):(%d+):(%d+)") do
+@@ -92,17 +115,20 @@
+ 	table.sort(items, function(a, b)
+ 		return a.price > b.price
+ 	end)
+-	local where = PLUG.near and "I'm right here with you." or
+-		("I'm " .. PLUG.m .. " m " .. (COMPASS[PLUG.dir] or "north") .. " of you, same spot as always.")
++	local where = PLUG.near and tr("I'm right here with you.") or
++		tr("I'm {m} m {dir} of you, same spot as always.", { m = PLUG.m, dir = tr(COMPASS[PLUG.dir] or "north") })
+ 	if #items == 0 then
+-		return "The Plug: " .. where .. " I'm out for today. Come back tomorrow."
++		return tr("The Plug: {where} I'm out for today. Come back tomorrow.", { where = where })
+ 	end
+ 	local parts = {}
+ 	for i = 1, math.min(4, #items) do
+-		parts[i] = items[i].name .. " $" .. items[i].price
++		parts[i] = tr(items[i].name) .. " $" .. items[i].price
++	end
++	local vars = { where = where, items = table.concat(parts, ", "), n = #items - 4 }
++	if #items > 4 then
++		return tr("The Plug: {where} Today I've got {items} and {n} more. Prices are an ounce.", vars)
+ 	end
+-	return "The Plug: " .. where .. " Today I've got " .. table.concat(parts, ", ")
+-		.. (#items > 4 and (" and " .. #items - 4 .. " more.") or ".") .. " Prices are an ounce."
++	return tr("The Plug: {where} Today I've got {items}. Prices are an ounce.", vars)
+ end
+ 
+ -- Once: what this VISE says its game UI can do, in pieces a log line holds.
+@@ -141,7 +167,7 @@
+ 		end
+ 		C.key = key
+ 	end
+-	local ok, id, why = pcall(g.phone_contact_add, CONFIG.contact_name, CONFIG.contact_sub, C.key)
++	local ok, id, why = pcall(g.phone_contact_add, tr(CONFIG.contact_name), tr(CONFIG.contact_sub), C.key)
+ 	if ok and type(id) == "number" and id ~= 0 then
+ 		C.id = id
+ 		say("c", CONFIG.contact_name .. " is in the phone's contacts (contact " .. id .. ")")
+@@ -190,7 +216,7 @@
+ 		pcall(vise.audio.play, "drug_sounds/call.wav")
+ 	end
+ 	if type(g.phone.call_show) == "function" and type(g.phone.call_end) == "function" then
+-		local ok, id, why = pcall(g.phone.call_show, CONFIG.contact_name, "Calling...", C.key, nil, "ringing")
++		local ok, id, why = pcall(g.phone.call_show, tr(CONFIG.contact_name), tr("Calling..."), C.key, nil, "ringing")
+ 		if ok and type(id) == "number" and id ~= 0 then
+ 			if why == nil then
+ 				CALL.id, CALL.live = id, true
+@@ -207,7 +233,7 @@
+ 	if not CALL.up and CALL.t >= CONFIG.ring_secs then
+ 		CALL.up = true
+ 		if CALL.live then
+-			pcall(g.phone.call_update, CALL.id, CONFIG.contact_name, "Connected", C.key, nil, "connected")
++			pcall(g.phone.call_update, CALL.id, tr(CONFIG.contact_name), tr("Connected"), C.key, nil, "connected")
+ 		end
+ 		pcall(vise.events.emit, "drug_state", "M|" .. plug_words())
+ 	elseif CALL.t >= CONFIG.ring_secs + CONFIG.call_secs then
+diff --color -ruN a/drug_trap.luau b/drug_trap.luau
+--- a/drug_trap.luau	2026-12-23 21:11:10.501263359 -0300
++++ b/drug_trap.luau	2026-12-23 21:11:10.505351108 -0300
+@@ -147,6 +147,29 @@
+ end
+ 
+ local TAG = "drug_trap: "
++-- The mod's words: lib\drug_i18n.luau (English when it is missing). See drug_locales\README.txt.
++local tr = (function()
++	local ok, m = pcall(require, "drug_i18n")
++	if ok and type(m) == "table" and type(m.T) == "function" and type(m.F) == "function" then
++		return m.T, m.F, m.N, m.NF, m.fold
++	end
++	local function plain(en, vars)
++		return (string.gsub(en, "{([%w_]+)}", function(k)
++			if vars ~= nil and vars[k] ~= nil then
++				return tostring(vars[k])
++			end
++			return nil
++		end))
++	end
++	local function plural(one, other, n, vars)
++		local v = { n = n }
++		for k, x in vars or {} do
++			v[k] = x
++		end
++		return plain(n == 1 and one or other, v)
++	end
++	return plain, plain, plural, plural, function(s) return s end
++end)()
+ local N = vise.native.call
+ -- Set 176m ("the map markers keep duplicating"): MAP::DOES_BLIP_EXIST answers only for markers the
+ -- running game script made, and ticks run under more than one, so a live marker could read as gone
+@@ -305,9 +328,9 @@
+ 	end
+ end
+ 
+-local function say(text)
++local function say(text, shown)      -- the log keeps English; the player's message is `shown`
+ 	vise.log(TAG .. text)
+-	pcall(vise.events.emit, "drug_state", "M|" .. text)
++	pcall(vise.events.emit, "drug_state", "M|" .. (shown or text))
+ end
+ 
+ local function money(n)
+@@ -370,7 +393,7 @@
+ 		if not (DM_ok and DMAP.own("trap")) then      -- (set 196c: the style has its own picture)
+ 			pcall(N, "MAP::SET_BLIP_SPRITE", "i32,u32,b->", id, vise.joaat(CONFIG.icon), true)
+ 		end
+-		pcall(vise.events.emit, "drug_map", "n|" .. id .. "|" .. (own[k] and s.name or (s.name .. " (for sale)")) .. "|trap" .. k)
++		pcall(vise.events.emit, "drug_map", "n|" .. id .. "|" .. (own[k] and s.name or tr("{name} (for sale)", { name = s.name })) .. "|trap" .. k)
+ 		vise.log(TAG .. string.format("marker %d at %s (%s)", id, s.name, own[k] and "yours" or "for sale"))
+ 	end
+ end
+@@ -425,14 +448,14 @@
+ 	local out = ""
+ 	if at_door ~= nil and not own[at_door] then
+ 		local s = CONFIG.spots[at_door]
+-		out = "|@Buy " .. s.name .. ":" .. s.price .. ((in_car or pending ~= nil) and ":0" or ":1") .. ":tbuy"
++		out = "|@" .. tr("Buy {name}", { name = s.name }) .. ":" .. s.price .. ((in_car or pending ~= nil) and ":0" or ":1") .. ":tbuy"
+ 	end
+ 	for k, s in CONFIG.spots do
+ 		if own[k] then
+ 			out ..= "|@" .. s.name .. ":" .. (math.floor(metres(k) / 10 + 0.5) * 10) .. (k == here and ":3" or ":2")
+ 				.. ":tw" .. string.char(96 + k)
+ 		elseif k ~= at_door then
+-			out ..= "|@" .. s.name .. " (for sale):" .. (math.floor(metres(k) / 10 + 0.5) * 10) .. ":2:tw" .. string.char(96 + k)
++			out ..= "|@" .. tr("{name} (for sale)", { name = s.name }) .. ":" .. (math.floor(metres(k) / 10 + 0.5) * 10) .. ":2:tw" .. string.char(96 + k)
+ 		end
+ 	end
+ 	return out
+@@ -443,11 +466,11 @@
+ 	k = k or at_door
+ 	local s = k and CONFIG.spots[k]
+ 	if not s or own[k] then
+-		say("Walk into a trap house for sale to buy it: they are on your map (the houses with a dollar sign).")
++		say("Walk into a trap house for sale to buy it: they are on your map (the houses with a dollar sign).", tr("Walk into a trap house for sale to buy it: they are on your map (the houses with a dollar sign)."))
+ 	elseif pending ~= nil then
+-		say("Still paying for the last one...")
++		say("Still paying for the last one...", tr("Still paying for the last one..."))
+ 	elseif in_car then
+-		say("Get out of the vehicle first.")
++		say("Get out of the vehicle first.", tr("Get out of the vehicle first."))
+ 	else
+ 		pending = { spot = k, price = s.price, at = tick }
+ 		pcall(vise.events.emit, "drug_cmd", "p|tpay|" .. s.price)
+@@ -471,7 +494,8 @@
+ 	local s = CONFIG.spots[p.spot]
+ 	vise.log(TAG .. string.format("bought %s for %d", s.name, p.price))
+ 	say(s.name .. " is yours (" .. money(p.price) .. " from BuckMe). Its drug lab is on the cooker inside: "
+-		.. "go in and it is there.")
++		.. "go in and it is there.", tr("{name} is yours ({price} from BuckMe). Its drug lab is on the cooker inside: go in and it is there.", { name = s.name, price = money(p.price) }))
++	pcall(vise.events.emit, "drug_tut", "own")      -- the tutorial no longer reads this message's English
+ end
+ 
+ -- ---- The front doors (set 176c) ---------------------------------------------------------------
+@@ -851,7 +875,7 @@
+ 		blip_drop(k)
+ 		blip_make(k)          -- set 176m: its marker moves onto the door
+ 		if own[k] then
+-			say(s.name .. ": front door found. Hold Triangle at it to lock or unlock it.")
++			say(s.name .. ": front door found. Hold Triangle at it to lock or unlock it.", tr("{name}: front door found. Hold Triangle at it to lock or unlock it.", { name = s.name }))
+ 		end
+ 	elseif #d.list < 2 and (d.list[1].x - x) ^ 2 + (d.list[1].y - y) ^ 2 < 2.5 ^ 2
+ 		and (d.list[1].x - x) ^ 2 + (d.list[1].y - y) ^ 2 > 0.3 ^ 2 then
+@@ -1292,7 +1316,7 @@
+ 	if D.flash ~= nil and tick < (D.flash_until or 0) then
+ 		return D.flash
+ 	end
+-	return doors[k].locked and "Hold to unlock" or "Hold to lock"
++	return doors[k].locked and tr("Hold to unlock") or tr("Hold to lock")
+ end
+ 
+ local function show(words)
+@@ -1310,7 +1334,7 @@
+ local function door_done(k)
+ 	door_act(k)
+ 	pcall(vise.events.emit, "drug_tut", "door")      -- set 176q: the tutorial's door step
+-	D.flash, D.flash_until = doors[k].locked and "Locked" or "Unlocked", tick + CONFIG.flash_ticks
++	D.flash, D.flash_until = doors[k].locked and tr("Locked") or tr("Unlocked"), tick + CONFIG.flash_ticks
+ 	D.held = 0
+ 	show(D.flash)
+ end
+@@ -1332,7 +1356,7 @@
+ 				door_done(k)
+ 			else
+ 				local pct = math.floor(D.held * 10 / need) * 10
+-				show((doors[k].locked and "Unlocking " or "Locking ") .. pct .. "%")
++				show(doors[k].locked and tr("Unlocking {pct}%", { pct = pct }) or tr("Locking {pct}%", { pct = pct }))
+ 			end
+ 		elseif not held then
+ 			D.held = 0
+@@ -1517,21 +1541,29 @@
+ 	elseif own[k] and k ~= here then
+ 		if route_k == k then
+ 			route(nil)
+-			say("The route to " .. s.name .. " is off. It is still on your map.")
++			say("The route to " .. s.name .. " is off. It is still on your map.", tr("The route to {name} is off. It is still on your map.", { name = s.name }))
+ 		else
+ 			route(k)
+-			say(s.name .. " is " .. math.floor(metres(k) / 10 + 0.5) * 10 .. " m away. The route to its "
+-				.. (stoves[k] and "drug lab" or "front door") .. " is on your GPS.")
++			local m10 = math.floor(metres(k) / 10 + 0.5) * 10
++			say(s.name .. " is " .. m10 .. " m away. The route to its "
++				.. (stoves[k] and "drug lab" or "front door") .. " is on your GPS.",
++				stoves[k] and tr("{name} is {m} m away. The route to its drug lab is on your GPS.", { name = s.name, m = m10 })
++				or tr("{name} is {m} m away. The route to its front door is on your GPS.", { name = s.name, m = m10 }))
++			pcall(vise.events.emit, "drug_tut", "route")      -- the tutorial's GPS step
+ 		end
+ 	elseif k == here then
+-		say("You are in " .. s.name .. ". Set up drug labs here on this page.")
++		say("You are in " .. s.name .. ". Set up drug labs here on this page.", tr("You are in {name}. Set up drug labs here on this page.", { name = s.name }))
+ 	else
+ 		local a = s.at
+ 		local deg = math.deg(math.atan2(a[1] - px, a[2] - py))
+-		say(s.name .. " is " .. math.floor(metres(k) / 10 + 0.5) * 10 .. " m " .. COMPASS[math.floor((deg + 382.5) / 45) % 8 + 1]
++		local m10 = math.floor(metres(k) / 10 + 0.5) * 10
++		local word = COMPASS[math.floor((deg + 382.5) / 45) % 8 + 1]
++		say(s.name .. " is " .. m10 .. " m " .. word
+ 			.. " of you: the house with the dollar sign on your map."
+ 			.. (own[k] and " Walk in through its door." or (" For sale for " .. money(s.price)
+-			.. " from BuckMe: walk in and pick Buy on this page.")))
++			.. " from BuckMe: walk in and pick Buy on this page.")),
++			own[k] and tr("{name} is {m} m {dir} of you: the house with the dollar sign on your map. Walk in through its door.", { name = s.name, m = m10, dir = tr(word) })
++			or tr("{name} is {m} m {dir} of you: the house with the dollar sign on your map. For sale for {price} from BuckMe: walk in and pick Buy on this page.", { name = s.name, m = m10, dir = tr(word), price = money(s.price) }))
+ 	end
+ end
+ 
+diff --color -ruN a/drug_ui.luau b/drug_ui.luau
+--- a/drug_ui.luau	2026-12-23 21:11:10.501308955 -0300
++++ b/drug_ui.luau	2026-12-23 21:11:10.505399129 -0300
+@@ -180,6 +180,36 @@
+ end
+ 
+ local TAG = "drug_ui: "
++-- The mod's words: lib\drug_i18n.luau (English when it is missing). See drug_locales\README.txt.
++CONFIG.tr, CONFIG.trf, CONFIG.trn, CONFIG.trnf, CONFIG.fold = (function()
++	local ok, m = pcall(require, "drug_i18n")
++	if ok and type(m) == "table" and type(m.T) == "function" and type(m.F) == "function" then
++		return m.T, m.F, m.N, m.NF, m.fold
++	end
++	local function plain(en, vars)
++		return (string.gsub(en, "{([%w_]+)}", function(k)
++			if vars ~= nil and vars[k] ~= nil then
++				return tostring(vars[k])
++			end
++			return nil
++		end))
++	end
++	local function plural(one, other, n, vars)
++		local v = { n = n }
++		for k, x in vars or {} do
++			v[k] = x
++		end
++		return plain(n == 1 and one or other, v)
++	end
++	return plain, plain, plural, plural, function(s) return s end
++end)()
++CONFIG.dist = (function()
++	local ok, m = pcall(require, "drug_i18n")
++	if ok and type(m) == "table" and type(m.dist) == "function" then
++		return m.dist
++	end
++	return function(n) return (tonumber(n) or 0) .. " m" end
++end)()
+ local TPS = 43        -- ticks a second, about: for how long a message stays
+ 
+ -- ---- Set 91: the map ---------------------------------------------------------------------------
+@@ -233,6 +263,58 @@
+     -- good. Labels the game seldom shows; the first ones are the order prompts' old spares.
+     -- Set 191: the square blocks (lib\drug_turf.luau: "q|id|x|y|z|kind|side"; side: the full width).
+     local squares = {}
++    -- Gang zones on the map (the red squares and rings): "all" as before, "discover" (a zone shows once you
++    -- have stood in it; yours always show), "off". The app's SPOTS page cycles them ("t|blk").
++    -- Saved: vise.storage "blocks_mode" and "blocks_found" (ids, comma-separated).
++    local BLK = { mode = "discover", found = {}, px = nil, py = nil, at = -100 }
++    do
++        local okm, m = pcall(CONFIG.sv_get, "blocks_mode")
++        if okm and (m == "all" or m == "discover" or m == "off") then
++            BLK.mode = m
++        end
++        local okf, f = pcall(CONFIG.sv_get, "blocks_found")
++        if okf and type(f) == "string" then
++            for id in string.gmatch(f, "[^,]+") do
++                BLK.found[id] = true
++            end
++        end
++    end
++    local function me()
++        if t - BLK.at >= 20 then
++            BLK.at = t
++            BLK.px, BLK.py = nil, nil
++            local ok, ped = pcall(N, "PLAYER::PLAYER_PED_ID", "->h")
++            if ok and vise.native.handle_valid(ped) then
++                local ok2, x, y = pcall(N, "ENTITY::GET_ENTITY_COORDS", "h,b->v3", ped, true)
++                if ok2 and type(x) == "number" and type(y) == "number" then
++                    BLK.px, BLK.py = x, y
++                end
++            end
++        end
++        return BLK.px, BLK.py
++    end
++    local function zone_visible(id, k, x, y, side)
++        if BLK.mode == "all" then
++            return true
++        elseif BLK.mode == "off" then
++            return false
++        end
++        id = tostring(id)
++        if k == 1 or BLK.found[id] then
++            return true
++        end
++        local px, py = me()
++        if px ~= nil and math.abs(px - x) <= side / 2 and math.abs(py - y) <= side / 2 then
++            BLK.found[id] = true
++            local list = {}
++            for key in BLK.found do
++                table.insert(list, key)
++            end
++            pcall(CONFIG.sv_set, "blocks_found", table.concat(list, ","))
++            return true
++        end
++        return false
++    end
+     local function sq_drop(q)
+         if q.blip then
+             local b = buffer.fromstring(string.pack("<i4", q.blip))
+@@ -246,6 +328,23 @@
+         end
+         q.blip, q.vol = nil, nil
+     end
++    function CONFIG.blocks_cycle()
++        BLK.mode = BLK.mode == "all" and "discover" or BLK.mode == "discover" and "off" or "all"
++        pcall(CONFIG.sv_set, "blocks_mode", BLK.mode)
++        for id, q in squares do
++            if not zone_visible("q" .. tostring(id), q.k, q.x, q.y, q.side) then
++                sq_drop(q)
++                squares[id] = nil
++            end
++        end
++        for key, r in rings do
++            if not zone_visible("r" .. key, r.k, r.x, r.y, 2 * (r.rad or CONFIG.turf.radius)) then
++                drop(r)
++                rings[key] = nil
++            end
++        end
++        return BLK.mode
++    end
+     -- Set 196: the pause map's filter row, its groups and the styles (see CONFIG.rows).
+     -- STY.made[kind] = { hash, own (it has its own picture) }.
+     local STY = { made = {}, done = false, tries = 0, next = 0, ask = false, sq_bad = false }
+@@ -264,7 +363,7 @@
+             vise.log(TAG .. "map rows: " .. (R.on and "this VISE has none (0.6.0 and later do)" or "off") .. ": the markers stay as they were")
+             return
+         end
+-        local ok, row, why = pcall(m.row_add, "drug_row", { label = R.label })
++        local ok, row, why = pcall(m.row_add, "drug_row", { label = CONFIG.tr(R.label) })
+         if not ok or type(row) ~= "number" or row == 0 then
+             STY.tries += 1
+             if STY.tries >= R.tries then
+@@ -279,7 +378,7 @@
+         for _, d in ipairs(R) do
+             local group, gwhy = groups[d.group or ""], nil
+             if d.label then
+-                local _, gr, why1 = pcall(m.row_add, "drug_row_" .. d[1], { label = d.label, parent = row })
++                local _, gr, why1 = pcall(m.row_add, "drug_row_" .. d[1], { label = CONFIG.tr(d.label), parent = row })
+                 group, gwhy = type(gr) == "number" and gr ~= 0 and gr or nil, why1 or gr
+                 groups[d[1]] = group
+             end
+@@ -385,6 +484,13 @@
+         if x == nil or y == nil or z == nil or side == nil then
+             return
+         end
++        if not zone_visible("q" .. tostring(id), k, x, y, side) then
++            if q ~= nil then
++                sq_drop(q)
++                squares[id] = nil
++            end
++            return
++        end
+         if q == nil or q.k ~= k or q.blip == nil then
+             if q ~= nil and (q.k == k and t - q.made < 430) then
+                 q.seen = t      -- the game gave none a moment ago: not asked for at once
+@@ -430,7 +536,7 @@
+         return nil
+     end
+     local function name(id, as, slot)      -- set 121: `as`, a trap house's name ("n|id|words|slot")
+-        local plug_name = as or CONFIG.plug_name
++        local plug_name = as or (CONFIG.plug_name ~= "" and CONFIG.tr(CONFIG.plug_name) or "")
+         -- Set 176y ("the map markers should act like map markers not objectives so i shouldnt be
+         -- able to see them on my radar"): the game's short-range modifier, as its own shops have.
+         if CONFIG.map_short ~= "" and not short[id] then
+@@ -529,6 +635,9 @@
+             if x == nil or y == nil or z == nil then
+                 return
+             end
++            if not zone_visible("r" .. key, tonumber(p[6]) or 2, x, y, 2 * (tonumber(p[7]) or CONFIG.turf.radius)) then
++                return
++            end
+             for old, o in rings do      -- the same corner under a new marker
+                 if math.abs(o.x - x) < 5 and math.abs(o.y - y) < 5 then
+                     drop(o)
+@@ -892,7 +1001,7 @@
+ local line, line_n = {}, 0       -- messages waiting for a tick: for the help box, or drawn
+ -- Set 90: what the tutorial (further down) needs from the notes: the app open, stoves marked,
+ -- ounces carried, the route to the Plug, sales, whether "D|" came, and "Tutorial on / off".
+-local TU = { app = 0, kit = 0, oz = false, route = false, sales = 0, d = false, cmd = false, tile = false }
++local TU = { app = 0, kit = 0, oz = false, route = false, sales = 0, d = false, cmd = false, tile = false, tips = {} }
+ do local ok, m = pcall(require, "drug_reach") TU.RW = (ok and type(m) == "table" and m.CONFIG.on == true) and m.words or nil end      -- set 237: reach, the words at a closed door
+ -- Set 138: what the update's tutorial steps watch for, seen in the mod's own messages.
+ local TN = { cook = false, bought = false, cooking = false, potdown = false, planted = false, watered = false, harvest = false,
+@@ -904,6 +1013,8 @@
+         TN.trap = true
+     elseif t == "cooker" then       -- a story home's Cooker is there
+         TN.cooker = true
++    elseif t == "route" then        -- drug_trap.luau: the GPS route to a house of yours (its words are no longer read)
++        TN.trap, TN.troute = true, true
+     end
+ end)
+ local function tn_hear(t)
+@@ -958,7 +1069,7 @@
+             line_n -= 1
+         end
+         line_n += 1
+-        line[line_n] = pieces(string.sub(text, 3))
++        line[line_n] = CONFIG.tr(pieces(string.sub(text, 3)))      -- a text another script sends as it is: its language if the file has it
+     elseif kind ~= "S" then
+         inbox[kind] = text
+         news = true
+@@ -996,7 +1107,8 @@
+ local j_far, plug_far = "", ""
+ local function far(m, dir)
+     m = tonumber(m) or 0
+-    return (m >= 1000 and string.format("%.1f km ", m / 1000) or (m >= 100 and m - m % 10 or m) .. " m ") .. (COMPASS[tonumber(dir) or 1] or "")
++    local word = COMPASS[tonumber(dir) or 1]
++    return CONFIG.dist(m) .. " " .. (word and CONFIG.trf(word) or "")
+ end
+ local hint_icon, hint = 0, ""
+ local hint_btn = false           -- the hint is the kitchen's prompt: the trigger and the button are drawn
+@@ -1039,7 +1151,8 @@
+         if offer_on then
+             o_who, o_line = parts[2], parts[3]
+             o_what = parts[4] .. "    " .. money(tonumber(parts[5]) or 0)
+-            o_where = parts[6] .. " m " .. (COMPASS[tonumber(parts[7]) or 1] or "") .. " of you"
++            local word = COMPASS[tonumber(parts[7]) or 1]
++            o_where = CONFIG.trf("{m} m {dir} of you", { m = parts[6], dir = word and CONFIG.trf(word) or "" })
+         end
+     end
+     text = inbox.J
+@@ -1050,7 +1163,14 @@
+         job_on = split(text) >= 7
+         j_far = job_on and j_far or ""
+         if job_on then
+-            j_what = pieces(parts[3] .. " g of " .. parts[4] .. " for " .. parts[2])
++            local qv = { n = parts[3], drug = CONFIG.trf(parts[4]), who = parts[2] }
++            if parts[4] == "Purple Drank" then
++                j_what = parts[3] == "1" and CONFIG.trf("{n} deuce of {drug} for {who}", qv) or CONFIG.trf("{n} deuces of {drug} for {who}", qv)
++            elseif parts[4] == "THC Vapes" then
++                j_what = CONFIG.trf("{n} {drug} for {who}", qv)
++            else
++                j_what = CONFIG.trf("{n} g of {drug} for {who}", qv)
++            end
+             j_price = money(tonumber(parts[5]) or 0)
+             job_there, job_paying = tonumber(parts[6]) or 0, parts[7] == "1"
+             j_icon = AT[parts[4]] or AT.dot
+@@ -1109,13 +1229,13 @@
+ end
+ 
+ local function build_status()
+-    s_title = dealing and (busy and "DEALING - order under way" or "DEALING") or "OFF DUTY"
++    s_title = dealing and (busy and CONFIG.trf("DEALING - order under way") or CONFIG.trf("DEALING")) or CONFIG.trf("OFF DUTY")
+     s_money = money(earned)
+     if next_at > 0 then
+-        s_next = next_sells .. " at " .. money(next_at)
++        s_next = CONFIG.trf("{tier} at {price}", { tier = CONFIG.trf(next_sells), price = money(next_at) })
+         s_frac = math.clamp((earned - tier_at) / math.max(1, next_at - tier_at), 0, 1)
+     else
+-        s_next, s_frac = "top of the game", 1
++        s_next, s_frac = CONFIG.trf("top of the game"), 1
+     end
+     if type(inbox.Y) == "string" then       -- set 237: how people talk about you, no dollars to the next
+         local a, b = string.match(inbox.Y, "^Y|([^|]*)|([^|]*)")
+@@ -1129,16 +1249,16 @@
+     for i, name in NAMES do
+         if grams[i] > 0 then
+             chips += 1
+-            chip_icon[chips], chip_text[chips] = AT[name], grams[i] .. (UNIT[i] or "g")
++            chip_icon[chips], chip_text[chips] = AT[name], grams[i] .. (UNIT[i] == " deuces" and (" " .. CONFIG.trf("deuces")) or UNIT[i] or "g")
+         end
+     end
+     hint, hint_btn = "", false
+     if menu_h == 0 then
+         -- With a controller: the trigger to hold and the button to press, as pictures.
+         if plug_near then
+-            hint_btn, hint_icon, hint = pad, AT.plug, pad and "The Plug - aim at him to buy" or "The Plug - U to buy"
++            hint_btn, hint_icon, hint = pad, AT.plug, pad and CONFIG.trf("The Plug - aim at him to buy") or CONFIG.trf("The Plug - U to buy")
+         elseif plug_far ~= "" then
+-            hint_icon, hint = AT.plug, "The Plug - " .. plug_far
++            hint_icon, hint = AT.plug, CONFIG.trf("The Plug - {far}", { far = plug_far })
+         end
+     end
+ end
+@@ -1148,30 +1268,30 @@
+ local function build_card()
+     local yes, no = pad and P("LB+A") or "Y", pad and P("LB+B") or "N"
+     local take = pad and P("A") or "Y"      -- set 238: a text is taken with A alone
+-    chip = pad and P("MENU  LB+Right") or "MENU  O"
++    chip = pad and P(CONFIG.trf("MENU  LB+Right")) or CONFIG.trf("MENU  O")
+     if offer_on then
+         c1, c2 = o_who .. ": " .. o_line, o_what .. "    " .. o_where
+-        c3 = "TAKE IT " .. take .. "   LATER " .. (pad and P("LB+X") or "H") .. "   IGNORE " .. no
++        c3 = CONFIG.trf("TAKE IT {take}   LATER {later}   IGNORE {no}", { take = take, later = pad and P("LB+X") or "H", no = no })
+         if o_card then
+             c1, c2 = o_who .. "    " .. o_what, o_where
+         end
+     elseif job_on then
+-        c1, c2 = j_what, j_price .. " when you hand it over"
++        c1, c2 = j_what, CONFIG.trf("{price} when you hand it over", { price = j_price })
+         c3_btn = pad and job_there == 5 and not job_paying
+         if job_paying then
+-            c3 = "Handing over..."
++            c3 = CONFIG.trf("Handing over...")
+         elseif c3_btn then
+-            c3 = "SELL        CANCEL  " .. no
++            c3 = CONFIG.trf("SELL        CANCEL  {no}", { no = no })
+         elseif job_there == 1 or job_there == 5 then
+-            c3 = "HAND OVER  " .. yes .. "        CANCEL  " .. no
++            c3 = CONFIG.trf("HAND OVER  {yes}        CANCEL  {no}", { yes = yes, no = no })
+         elseif job_there == 4 then
+-            c3 = (pad and P("SELL  hold LT on them, press Y") or "HAND OVER  Y") .. "        CANCEL  " .. no
++            c3 = CONFIG.trf("{act}        CANCEL  {no}", { act = pad and P(CONFIG.trf("SELL  hold LT on them, press Y")) or CONFIG.trf("HAND OVER  Y"), no = no })
+         elseif job_there == 2 then
+-            c3 = "Get out and walk up.        CANCEL  " .. no
++            c3 = CONFIG.trf("{act}        CANCEL  {no}", { act = CONFIG.trf("Get out and walk up."), no = no })
+         elseif job_there == 3 then
+-            c3 = "They are coming over to your car.        CANCEL  " .. no
++            c3 = CONFIG.trf("{act}        CANCEL  {no}", { act = CONFIG.trf("They are coming over to your car."), no = no })
+         else
+-            c3 = (j_far ~= "" and j_far or "Follow the waypoint.") .. "        CANCEL  " .. no
++            c3 = CONFIG.trf("{act}        CANCEL  {no}", { act = j_far ~= "" and j_far or CONFIG.trf("Follow the waypoint."), no = no })
+         end
+     else
+         c1 = ""
+@@ -1201,9 +1321,25 @@
+         drop_toast()
+     end
+     toast_n += 1
+-    toasts[toast_n], toast_left[toast_n] = text, 480
++    toasts[toast_n], toast_left[toast_n] = CONFIG.fold(text), 480
+ end
+ 
++-- The app's SPOTS page, "Gang zones": all shown, shown once you have been there, hidden.
++pcall(vise.events.on, "drug_cmd", function(text)
++    if text == "t|blk" and CONFIG.blocks_cycle then
++        local ok, m = pcall(CONFIG.blocks_cycle)
++        if ok then
++            if m == "all" then
++                toast(CONFIG.tr("Gang zones: all shown on the map"))
++            elseif m == "discover" then
++                toast(CONFIG.tr("Gang zones: shown once you have been there"))
++            else
++                toast(CONFIG.tr("Gang zones: hidden"))
++            end
++        end
++    end
++end)
++
+ local function notice(kind, title, body, secs)
+     local ok, id = pcall(G.notice, kind, title, string.sub(body, 1, 250), nil, secs)
+     if ok and type(id) == "number" then
+@@ -1258,7 +1394,7 @@
+ end
+ 
+ -- Set 122: the answer picked on the customer's card goes to drug_orders.luau as the app's row would.
+-local ANSWERS = { "Take it", "Later", "Ignore" }
++local ANSWERS = { "Take it", "Later", "Ignore" }      -- English for the log; the card gets them through CONFIG.tr
+ local function answer()
+     local ok, slot = pcall(G.hud_poll, OBJ.ch)
+     if ok and type(slot) == "number" and slot >= 1 and slot <= 3 then
+@@ -1277,17 +1413,18 @@
+     local text = ""
+     if CONFIG.order_native and CONFIG.objective_line ~= false and OBJ.miss < 2 and job_on and not offer_on then
+         if job_paying then
+-            text = "Handing over..."
++            text = CONFIG.tr("Handing over...")
+         elseif job_there == 0 then
+-            text = "Deliver " .. j_what .. " (" .. j_price .. ")" .. (OBJ.far ~= "" and ": " .. OBJ.far or "")
++            local ov = { what = j_what, price = j_price, far = OBJ.far }
++            text = OBJ.far ~= "" and CONFIG.tr("Deliver {what} ({price}): {far}", ov) or CONFIG.tr("Deliver {what} ({price})", ov)
+         elseif job_there == 2 then
+-            text = "Get out and walk up to " .. OBJ.who
++            text = CONFIG.tr("Get out and walk up to {who}", { who = OBJ.who })
+         elseif job_there == 3 then
+-            text = OBJ.who .. " is coming over to your car"
++            text = CONFIG.tr("{who} is coming over to your car", { who = OBJ.who })
+         elseif pad and (job_there == 4 or job_there == 5) then
+-            text = P("Hold LT") .. (job_there == 4 and " on " .. OBJ.who or "") .. P(" and press Y to sell")
++            text = job_there == 4 and P(CONFIG.tr("Hold LT on {who} and press Y to sell", { who = OBJ.who })) or P(CONFIG.tr("Hold LT and press Y to sell"))
+         else
+-            text = "Press " .. (pad and P("LB+A") or "Y") .. " to hand it over to " .. OBJ.who
++            text = CONFIG.tr("Press {key} to hand it over to {who}", { key = pad and P("LB+A") or "Y", who = OBJ.who })
+         end
+     end
+     if text == OBJ.text then
+@@ -1375,7 +1512,7 @@
+     -- The words: a label each (the names that worked are kept for the next time).
+     local lent, k, pool = {}, 1, ASK.names or ASK.pool
+     for i, row in ASK.rows do
+-        local text = row[1] .. (pad and (i == 1 and "" or P(" (hold LB)")) or " (hold)")
++        local text = CONFIG.tr(row[1]) .. (pad and (i == 1 and "" or " " .. P(CONFIG.tr("(hold LB)"))) or " " .. CONFIG.tr("(hold)"))
+         local words = buffer.create(#text + 1)
+         buffer.writestring(words, 0, text)
+         while lent[i] == nil and k <= #pool do
+@@ -1502,10 +1639,10 @@
+             sum += string.byte(key, i)
+         end
+         local call = (CONFIG.calls or 0) > 0 and sum % CONFIG.calls == 0
+-        local title = o_who .. (call and " is calling" or "")
++        local title = call and CONFIG.tr("{who} is calling", { who = o_who }) or o_who
+         -- set 122: the game's card that asks: its answers are the game's own prompts
+         if CONFIG.order_native and CONFIG.order_answers and OBJ.ch_miss < 2 and type(G.hud_poll) == "function" then
+-            local ok, id, why = pcall(G.notice, "choice", title, string.sub(o_line .. " (" .. o_where .. ")", 1, 250), nil, 60, ANSWERS)
++            local ok, id, why = pcall(G.notice, "choice", title, string.sub(o_line .. " (" .. o_where .. ")", 1, 250), nil, 60, { CONFIG.tr("Take it"), CONFIG.tr("Later"), CONFIG.tr("Ignore") })
+             if ok and type(id) == "number" then
+                 card_id, OBJ.ch, OBJ.ch_miss = id, id, 0
+             else
+@@ -1526,7 +1663,7 @@
+             -- the small card: the words, how far, and the two buttons (the drawn card had them)
+             -- (set 127: all three ways, whether the prompts are up or not)
+             card_id = notice("card", title, CONFIG.order_native and string.sub(o_line .. " (" .. o_where .. ") "
+-                .. (pad and P("A take, LB+X later, LB+B ignore.") or "Y take, H later, N ignore."), 1, 250) or o_line, 14)
++                .. (pad and P(CONFIG.tr("A take, LB+X later, LB+B ignore.")) or CONFIG.tr("Y take, H later, N ignore.")), 1, 250) or o_line, 14)
+         end
+         o_card = card_id ~= nil
+         if o_card and CONFIG.text_sound and type(vise.audio) == "table" then
+@@ -1588,7 +1725,7 @@
+     else
+         card(x, y, w, 30)
+         icon(AT.dot, x + 8, y + 4)
+-        T(x + 34, y + 9, "Stash empty - break down an ounce in a drug lab", 200, 200, 205, 255)
++        T(x + 34, y + 9, CONFIG.trf("Stash empty - break down an ounce in a drug lab"), 200, 200, 205, 255)
+     end
+     if menu_h == 0 then
+         card(x + w + 6, y, 24 + #chip * CW, 30)
+@@ -1606,7 +1743,7 @@
+         T(x + 40, y + 9, s_title, 200, 200, 205, 255)
+     end
+     text_right(x + 328, y + 9, s_money, 255, 255, 255)
+-    T(x + 12, y + 30, tier_name, 255, 255, 255, 255)
++    T(x + 12, y + 30, CONFIG.trf(tier_name), 255, 255, 255, 255)
+     text_right(x + 328, y + 30, s_next, 200, 200, 205)
+     R(x + 12, y + 45, 316, 2, 255, 255, 255, 40, 1)
+     if s_frac > 0 then
+@@ -1655,10 +1792,10 @@
+             r, g, b = 235, 70, 80
+         end
+         card(x, y, 212, 26)
+-        T(x + 10, y + 8, "HEAT", 200, 200, 205, 255)
++        T(x + 10, y + 8, CONFIG.trf("HEAT"), 200, 200, 205, 255)
+         R(x + 50, y + 11, 90, 4, 255, 255, 255, 40, 2)
+         R(x + 50, y + 11, math.max(2, 0.9 * heat), 4, r, g, b, 255, 2)
+-        text_right(x + 202, y + 8, heat_name, r, g, b)
++        text_right(x + 202, y + 8, CONFIG.trf(heat_name), r, g, b)
+         y += 32
+     end
+     -- A customer's text, or the order under way: only where the game does not show it (set 122).
+@@ -1820,9 +1957,10 @@
+             heard = nil
+             if left ~= nil then
+                 -- (set 192: a war is a number of them put down, not waves: "1|1" then)
+-                show, till = { place .. (waves == "1" and "  " or "  wave " .. wave .. "/" .. waves .. "  "), left .. " left",
+-                    waves == "1" and string.format("Kill the %s to take %s: %s left", gang ~= "" and gang or "gang", place, left)
+-                    or string.format("Kill the %s to take %s: %s left (wave %s of %s)", gang ~= "" and gang or "gang", place, left, wave, waves) },
++                local wv = { place = place, wave = wave, waves = waves, left = left, gang = gang ~= "" and gang or CONFIG.trf("gang") }
++                show, till = { waves == "1" and place .. "  " or CONFIG.trf("{place}  wave {wave}/{waves}  ", wv), CONFIG.trf("{left} left", wv),
++                    waves == "1" and CONFIG.tr("Kill the {gang} to take {place}: {left} left", wv)
++                    or CONFIG.tr("Kill the {gang} to take {place}: {left} left (wave {wave} of {waves})", wv) },
+                     tick + 4 * TPS
+             else
+                 show = nil
+@@ -1878,7 +2016,7 @@
+     time_note = nil
+     if m ~= nil and m ~= "" and job_on and not offer_on then
+         local was = j_far
+-        j_far = far(m, dir) .. " of you"
++        j_far = CONFIG.trf("{far} of you", { far = far(m, dir) })
+         local n = tonumber(m) or 0
+         OBJ.far = far(n >= 300 and n < 1000 and n - n % 50 or n, dir)
+         if j_far ~= was and job_there == 0 then
+@@ -2042,194 +2180,179 @@
+ 
+ local function tut_text(shown)
+     -- Set 148 ("the alot of text a tutorial overhaul"): one short line a step.
++    -- Each step is one sentence of English to CONFIG.tr (lib\drug_i18n.luau): the language file
++    -- may move {y}, {lock} and {wm} wherever its words want them.
++    local tr = CONFIG.tr
+     local n = TUT_ORDER[shown] or shown
+     local s
+-    local Y, LT = B("Y", "Y"), B("hold LT on", "go up to")
++    local Y = B("Y", "Y")
++    -- "hold LT on him" with a pad, "go up to him" without: one phrase a way of naming who
++    local function lock(who)
++        if who == 1 then
++            return pad and P(tr("hold LT on him")) or tr("go up to him")
++        elseif who == 2 then
++            return pad and P(tr("hold LT on the customer")) or tr("go up to the customer")
++        elseif who == 3 then
++            return pad and P(tr("hold LT on someone on the street")) or tr("go up to someone on the street")
++        elseif who == 4 then
++            return pad and P(tr("hold LT on their men")) or tr("go up to their men")
++        elseif who == 5 then
++            return pad and P(tr("hold LT on one")) or tr("go up to one")
++        elseif who == 6 then
++            return pad and P(tr("hold LT on one of them")) or tr("go up to one of them")
++        end
++        return pad and P(tr("hold LT on them")) or tr("go up to them")
++    end
+     -- set 239: with lib\drug_reach.luau nobody says "Weight mover": the app says how people talk of you
+-    local WM = TU.RW and "once they say you move weight" or "as a Weight mover"
++    local WM = TU.RW and tr("once they say you move weight") or tr("as a Weight mover")
+     if n == 1 then
+-        s = TU.tile and "take out your phone and open TRAP (the round plug icon). The whole mod runs from it."
+-            or ("take out your phone and press " .. B("Y", "O") .. " to open TRAP. The whole mod runs from it.")
++        s = TU.tile and tr("take out your phone and open TRAP (the round plug icon). The whole mod runs from it.")
++            or tr("take out your phone and press {key} to open TRAP. The whole mod runs from it.", { key = B("Y", "O") })
+     elseif n == 2 then
+-        s = "in TRAP, page SPOTS (" .. B("D-pad left / right", "J / L") .. "): pick \"Waypoint to the Plug\" with "
+-            .. B("A", "U or the phone's own select") .. "."      -- set 239: the phone's select (lib\drug_select.luau)
++        s = tr("in TRAP, page SPOTS ({dpad}): pick \"Waypoint to the Plug\" with {btn}.",
++            { dpad = pad and P(tr("D-pad left / right")) or "J / L", btn = pad and P("A") or tr("U or the phone's own select") })      -- set 239: the phone's select (lib\drug_select.luau)
+     elseif n == 3 then
+-        s = "at the Plug, " .. LT .. " him and press " .. Y .. ". Buy an ounce with your cash."
++        s = tr("at the Plug, {lock} and press {y}. Buy an ounce with your cash.", { lock = lock(1), y = Y })
+     elseif n == 4 then
+-        s = "trap houses: buy one in TRAP, SPOTS (the house icons on your map). Its drug lab, on the cooker inside, can cook too, and nobody else comes in."
++        s = tr("trap houses: buy one in TRAP, SPOTS (the house icons on your map). Its drug lab, on the cooker inside, can cook too, and nobody else comes in.")
+     elseif n == 5 then
+-        s = Y .. " on the Cooker: \"Break down one\" turns the game's drug items into grams. Grams are what you sell; an ounce from the Plug is grams already."
++        s = tr("{y} on the Cooker: \"Break down one\" turns the game's drug items into grams. Grams are what you sell; an ounce from the Plug is grams already.", { y = Y })
+     elseif n == 6 then
+-        s = "TRAP, ORDERS: \"Start dealing\". Customers start texting you."
++        s = tr("TRAP, ORDERS: \"Start dealing\". Customers start texting you.")
+     elseif n == 7 then
+-        s = "when a customer texts (your phone rings), accept with " .. B("A", "Y") .. "."
++        s = tr("when a customer texts (your phone rings), accept with {key}.", { key = B("A", "Y") })
+     elseif n == 8 then
+-        s = "follow the $ on your map, " .. LT .. " the customer and press " .. Y .. " to hand it over."
++        s = tr("follow the $ on your map, {lock} and press {y} to hand it over.", { lock = lock(2), y = Y })
+     elseif n == 9 then
+-        s = "now cooking: at your trap house's drug lab, " .. Y .. ", Cook, \"Where is the Cook?\". Follow the route."
++        s = tr("now cooking: at your trap house's drug lab, {y}, Cook, \"Where is the Cook?\". Follow the route.", { y = Y })
+     elseif n == 10 then
+-        s = "at the Cook, " .. LT .. " him and press " .. Y .. " (it works from 10 m off). Buy a Tub of Chemicals, the Lab glass, a Plant pot "
+-            .. "and a Weed seed. He sells even while a batch cooks."      -- set 239: drug_cook's lock_reach (set 238), set 235
++        s = tr("at the Cook, {lock} and press {y} (it works from 10 m off). Buy a Tub of Chemicals, the Lab glass, a Plant pot and a Weed seed. He sells even while a batch cooks.",
++            { lock = lock(1), y = Y })      -- set 239: drug_cook's lock_reach (set 238), set 235
+     elseif n == 11 then
+-        s = "at your drug lab: Cook, Set up the gear, put the Lab glass down. Then Cook, Crystal. Nobody tells you when it is done: "
+-            .. "look after 5 minutes and collect it from the glass. It sets at the lab: Cook, \"What I have\"."      -- set 164; set 239: drug_slow
++        s = tr("at your drug lab: Cook, Set up the gear, put the Lab glass down. Then Cook, Crystal. Nobody tells you when it is done: look after 5 minutes and collect it from the glass. It sets at the lab: Cook, \"What I have\".")      -- set 164; set 239: drug_slow
+     elseif n == 12 then
+         -- set 172 ("the tutorial is stuck"): steps 10 and 11 pass on any purchase and any cook, so
+         -- this step can come with no Plant pot to put down (its row greyed): it says where to get one.
+-        s = "growing weed: no Plant pot yet? Buy one ($500) and a Weed seed ($150) from the Cook, \"Growing and cutting\". "
+-            .. "Then at your drug lab: Cook, Set up the gear, \"Put a plant pot here\", and put it down."
++        s = tr("growing weed: no Plant pot yet? Buy one ($500) and a Weed seed ($150) from the Cook, \"Growing and cutting\". Then at your drug lab: Cook, Set up the gear, \"Put a plant pot here\", and put it down.")
+     elseif n == 13 then
+-        s = Y .. " on the pot's \"Plant seed\" prompt. The plant grows in about 15 minutes, also while you are away. "
+-            .. "The prompt says how it looks."      -- set 239
++        s = tr("{y} on the pot's \"Plant seed\" prompt. The plant grows in about 15 minutes, also while you are away. The prompt says how it looks.", { y = Y })      -- set 239
+     elseif n == 14 then
+-        s = "when the pot's prompt says \"Water plant\", press " .. Y .. ". A plant wants water twice: when it is planted and once more "
+-            .. "later on. Look after it and it gives more."      -- set 239: drug_slow
++        s = tr("when the pot's prompt says \"Water plant\", press {y}. A plant wants water twice: when it is planted and once more later on. Look after it and it gives more.", { y = Y })      -- set 239: drug_slow
+     elseif n == 15 then
+-        s = "when the pot's prompt says \"Harvest\", press " .. Y .. ". The Weed hangs at the lab to dry for half a day: "
+-            .. "take it from Cook, \"What I have\". Taken wet, it is weaker."      -- set 239: drug_slow
++        s = tr("when the pot's prompt says \"Harvest\", press {y}. The Weed hangs at the lab to dry for half a day: take it from Cook, \"What I have\". Taken wet, it is weaker.", { y = Y })      -- set 239: drug_slow
+     elseif n == 16 then
+-        s = "trap houses: in TRAP, SPOTS, pick a house of yours. The GPS takes you to its drug lab."
++        s = tr("trap houses: in TRAP, SPOTS, pick a house of yours. The GPS takes you to its drug lab.")
+     elseif n == 17 then
+-        s = "at its front door, hold " .. Y .. " on the prompt to unlock it. Doors start locked, and a locked door stays shut."
++        s = tr("at its front door, hold {y} on the prompt to unlock it. Doors start locked, and a locked door stays shut.", { y = Y })
+     elseif n == 19 then
+-        s = "new customers: " .. LT .. " someone on the street and press " .. Y
+-            .. " on \"Offer a sample\". At a delivery the customer hands you the cash, then takes the package from your hand."
++        s = tr("new customers: {lock} and press {y} on \"Offer a sample\". At a delivery the customer hands you the cash, then takes the package from your hand.",
++            { lock = lock(3), y = Y })
+     elseif n == 20 then
+-        s = "carry more than an ounce and you wear a backpack; more than a pound, a duffel bag. They go when the drugs do."
++        s = tr("carry more than an ounce and you wear a backpack; more than a pound, a duffel bag. They go when the drugs do.")
+     elseif n == 21 then
+-        s = "the gangs: the red squares on your map are their blocks, 22 of them, held by 8 gangs. Their men hang out and deal there. "
+-            .. "TRAP, TURF WARS lists the nearest blocks and your pull on each."
++        s = tr("the gangs: the red squares on your map are their blocks, 22 of them, held by 8 gangs. Their men hang out and deal there. TRAP, TURF WARS lists the nearest blocks and your pull on each.")
+     elseif n == 22 then
+-        s = "sell on a gang's block without their leave and it goes: a word, then a hold-up (stand still and they take half; "
+-            .. "run or fight and they shoot), then guns. A punch is a fist fight, until a weapon comes out."
++        s = tr("sell on a gang's block without their leave and it goes: a word, then a hold-up (stand still and they take half; run or fight and they shoot), then guns. A punch is a fist fight, until a weapon comes out.")
+     elseif n == 23 then
+-        s = "their leave: TRAP, TURF WARS, their tax (15% of what you sell there). Or, " .. (TU.RW and "once their people buy from you" or "as a Weight mover")
+-            .. ", supply them: " .. LT .. " their men and press " .. Y .. ", \"Find the boss\". After a few one tells you: he goes on your map and GPS."
++        s = tr("their leave: TRAP, TURF WARS, their tax (15% of what you sell there). Or, {wm}, supply them: {lock} and press {y}, \"Find the boss\". After a few one tells you: he goes on your map and GPS.",
++            { wm = TU.RW and tr("once their people buy from you") or tr("as a Weight mover"), lock = lock(4), y = Y })
+     elseif n == 26 then
+-        s = "you can sell from your car: stop beside the customer and they get in. No time for a text? "
+-            .. B("Hold LB + X", "H") .. " books it for later."
++        s = tr("you can sell from your car: stop beside the customer and they get in. No time for a text? {key} books it for later.",
++            { key = pad and P(tr("Hold LB + X")) or "H" })
+     elseif n == 27 then
+-        s = "TRAP, STASH: the grams on you; press a drug and customers stop (or start) asking for it. "
+-            .. "TRAP, LINE: everyone with your number and how they stand with you, from new to family."      -- set 239
++        s = tr("TRAP, STASH: the grams on you; press a drug and customers stop (or start) asking for it. TRAP, LINE: everyone with your number and how they stand with you, from new to family.")      -- set 239
+     elseif n == 28 then
+-        s = "cash and BuckMe: the Plug and the Cook take the cash you carry, and your wallet holds $20,000 (the rest comes as you make room). "
+-            .. "What you buy in TRAP is paid from BuckMe."
++        s = tr("cash and BuckMe: the Plug and the Cook take the cash you carry, and your wallet holds $20,000 (the rest comes as you make room). What you buy in TRAP is paid from BuckMe.")
+     elseif n == 29 then
+-        s = "heat (in TRAP) rises with every sale, faster on the same corner. Hot dealers meet undercover police, searches and raids. "
+-            .. "Stop dealing and it cools faster, or TRAP, ORDERS, \"Lawyer clears heat\" ($15,000)."
++        s = tr("heat (in TRAP) rises with every sale, faster on the same corner. Hot dealers meet undercover police, searches and raids. Stop dealing and it cools faster, or TRAP, ORDERS, \"Lawyer clears heat\" ($15,000).")
+     elseif n == 30 then
+-        s = "some customers pull a gun, and some drop-offs are a gang's set-up: they take everything. Kill them and walk up to the body "
+-            .. "for your drugs. Regulars never rob you."      -- set 239
++        s = tr("some customers pull a gun, and some drop-offs are a gang's set-up: they take everything. Kill them and walk up to the body for your drugs. Regulars never rob you.")      -- set 239
+     elseif n == 31 then
+-        s = "killed or arrested: the drugs on you are gone. What is in a drug lab stays: " .. Y
+-            .. " on your drug lab, \"Stash in the drug lab\"."
++        s = tr("killed or arrested: the drugs on you are gone. What is in a drug lab stays: {y} on your drug lab, \"Stash in the drug lab\".", { y = Y })
+     elseif n == 32 then
+-        s = "your name grows with the money you earn: Ounce dealer at $2,500, Weight mover at $25,000, Kingpin at $150,000. "
+-            .. "Each brings bigger orders and unlocks more. TRAP, ORDERS shows where you stand."
++        s = tr("your name grows with the money you earn: Ounce dealer at $2,500, Weight mover at $25,000, Kingpin at $150,000. Each brings bigger orders and unlocks more. TRAP, ORDERS shows where you stand.")
+         s = TU.RW and TU.RW.tut or s        -- set 237
+     elseif n == 33 then
+-        s = "more to cook at a drug lab: MDMA and Percocets at the Pill press, Acid at the Lab glass, Crack at the Crack pot, "
+-            .. "Purple Drank and THC Vapes at the lab. \"More to make\": Shrooms, Steroids. The Cook sells the gear."      -- set 239: stretching is step 46
++        s = tr("more to cook at a drug lab: MDMA and Percocets at the Pill press, Acid at the Lab glass, Crack at the Crack pot, Purple Drank and THC Vapes at the lab. \"More to make\": Shrooms, Steroids. The Cook sells the gear.")      -- set 239: stretching is step 46
+     elseif n == 34 then
+-        s = WM .. ": hire cooks and a grower at a drug lab (TRAP, SPOTS). They work while you are out, restocks paid from BuckMe. "
+-            .. LT .. " one and press " .. Y .. ", \"Collect\". A grow room ($100,000) holds 12 pots."
++        s = tr("{wm}: hire cooks and a grower at a drug lab (TRAP, SPOTS). They work while you are out, restocks paid from BuckMe. {lock} and press {y}, \"Collect\". A grow room ($100,000) holds 12 pots.",
++            { wm = WM, lock = lock(5), y = Y })
+     elseif n == 35 then
+-        s = WM .. ": TRAP, TURF WARS, \"Hire a corner here\" ($15,000) where you stand. Give the crew drugs: they sell and keep 30%. "
+-            .. LT .. " one of them and press " .. Y .. " to collect, or to hire him as a bodyguard."
++        s = tr("{wm}: TRAP, TURF WARS, \"Hire a corner here\" ($15,000) where you stand. Give the crew drugs: they sell and keep 30%. {lock} and press {y} to collect, or to hire him as a bodyguard.",
++            { wm = WM, lock = lock(6), y = Y })
+     elseif n == 36 then
+-        s = "at the boss: " .. LT .. " him and press " .. Y .. ", \"Talk business\". He orders ounces at 65% of the street price. "
+-            .. "Carry them to his men on any block of theirs, on foot, within 2 game days: you sell there free for 3 days."
++        s = tr("at the boss: {lock} and press {y}, \"Talk business\". He orders ounces at 65% of the street price. Carry them to his men on any block of theirs, on foot, within 2 game days: you sell there free for 3 days.",
++            { lock = lock(1), y = Y })
+     elseif n == 37 then
+-        s = "taking a block: your pull grows with each sale you and your corner crews make there without their leave. At 100% it is yours, "
+-            .. "no shot fired. Or put 5 of their men down: a war, 30 down and it is yours, with heat and payback."
++        s = tr("taking a block: your pull grows with each sale you and your corner crews make there without their leave. At 100% it is yours, no shot fired. Or put 5 of their men down: a war, 30 down and it is yours, with heat and payback.")
+     elseif n == 38 then
+-        s = "payback: an angry gang robs your corners and trap house stashes, and pushes back onto blocks you took. "
+-            .. "TRAP, TURF WARS: a truce ($10,000 from BuckMe) buys 2 game days of peace."
++        s = tr("payback: an angry gang robs your corners and trap house stashes, and pushes back onto blocks you took. TRAP, TURF WARS: a truce ($10,000 from BuckMe) buys 2 game days of peace.")
+     elseif n == 39 then
+-        s = "your own blocks: what you sell there pays 20% more, your corner crews' sales 25% more. Your men hang out on them: "
+-            .. LT .. " one and press " .. Y .. ", \"Recruit him, free\", for a homie at your side."
++        s = tr("your own blocks: what you sell there pays 20% more, your corner crews' sales 25% more. Your men hang out on them: {lock} and press {y}, \"Recruit him, free\", for a homie at your side.",
++            { lock = lock(5), y = Y })
+     elseif n == 40 then
+-        s = "TRAP, ORDERS, \"Buy a tip on a dealer\" ($2,000 from BuckMe) marks a rival dealer on your map. "
+-            .. "He has up to 2 men, or none. Rob him at gunpoint (most give up), or kill him and loot the body: "
+-            .. "it grows your pull on his gang's blocks too."
++        s = tr("TRAP, ORDERS, \"Buy a tip on a dealer\" ($2,000 from BuckMe) marks a rival dealer on your map. He has up to 2 men, or none. Rob him at gunpoint (most give up), or kill him and loot the body: it grows your pull on his gang's blocks too.")
+     elseif n == 41 then
+-        s = "TRAP, ORDERS, \"Post up\": customers walk up to you for an ounce or less, one every few seconds, "
+-            .. "twice as often near a corner of yours. Walk around as you like. Bigger orders still text for delivery."
++        s = tr("TRAP, ORDERS, \"Post up\": customers walk up to you for an ounce or less, one every few seconds, twice as often near a corner of yours. Walk around as you like. Bigger orders still text for delivery.")
+     elseif n == 42 then
+-        s = "a walk-up stops beside you: " .. LT .. " them and press " .. Y .. " to sell. Some pull a gun, "
+-            .. "and the hotter you are the more of them are undercover police, with no warning."
++        s = tr("a walk-up stops beside you: {lock} and press {y} to sell. Some pull a gun, and the hotter you are the more of them are undercover police, with no warning.",
++            { lock = lock(7), y = Y })
+     elseif n == 43 then
+-        s = "sell to an undercover and the drugs are gone: the officer tries to arrest you, "
+-            .. "with one star at first and more if you get away. Run, or put him down and loot him to take your drugs back."
++        s = tr("sell to an undercover and the drugs are gone: the officer tries to arrest you, with one star at first and more if you get away. Run, or put him down and loot him to take your drugs back.")
+     elseif n == 44 then
+-        s = "who buys what: vagrants, junkies and tweakers want Crack and Crystal; gang members Cocaine, Purple Drank and Percocets; "
+-            .. "suits Cocaine; hippies and skaters Weed, Shrooms and Acid; ravers MDMA; bodybuilders Steroids."
++        s = tr("who buys what: vagrants, junkies and tweakers want Crack and Crystal; gang members Cocaine, Purple Drank and Percocets; suits Cocaine; hippies and skaters Weed, Shrooms and Acid; ravers MDMA; bodybuilders Steroids.")
+     elseif n == 45 then
+-        s = "during a story mission every order is called off and the gangs' payback waits. "
+-            .. "On the pause map, the \"Vice Hustling\" filter shows or hides the mod's markers."
++        s = tr("during a story mission every order is called off and the gangs' payback waits. On the pause map, the \"Vice Hustling\" filter shows or hides the mod's markers.")
+     elseif n == 24 then
+-        s = "more plugs sell cheaper. Deliveries bring rumours (a \"Plug rumour\" marker), or TRAP, SPOTS, "
+-            .. "\"Buy a plug tip\" ($5,000). Walk up to him and he is yours to buy from."
++        s = tr("more plugs sell cheaper. Deliveries bring rumours (a \"Plug rumour\" marker), or TRAP, SPOTS, \"Buy a plug tip\" ($5,000). Walk up to him and he is yours to buy from.")
+     elseif n == 25 then
+-        s = "once you know the Cartel Man: TRAP, ORDERS, import kilos by sea. Pick them up at the port: "
+-            .. "an ambush or the police may be waiting."
++        s = tr("once you know the Cartel Man: TRAP, ORDERS, import kilos by sea. Pick them up at the port: an ambush or the police may be waiting.")
+     -- Set 239: the new telling steps (46 to 59), each where TUT_ORDER puts it.
+     elseif n == 46 then
+-        s = "\"Stretch your product\" (at a Cooker or a drug lab) cuts Cocaine, Crack, Crystal, MDMA and lean: more to sell, "
+-            .. "but customers notice and buy less. \"How pure is what I carry\" tells you."
++        s = tr("\"Stretch your product\" (at a Cooker or a drug lab) cuts Cocaine, Crack, Crystal, MDMA and lean: more to sell, but customers notice and buy less. \"How pure is what I carry\" tells you.")
+     elseif n == 47 then
+-        s = "what you cook or harvest is not ready at once: it dries or sets at that drug lab, also while you are away. "
+-            .. "Cook, \"What I have\" shows how it looks. Taken early, it is weaker. A worker there tells you when it is ready."
++        s = tr("what you cook or harvest is not ready at once: it dries or sets at that drug lab, also while you are away. Cook, \"What I have\" shows how it looks. Taken early, it is weaker. A worker there tells you when it is ready.")
+     elseif n == 48 then
+-        s = "regulars text short, come back and never rob you. Ignore their texts and they cool off, then go. "
+-            .. "A regular may give a friend your number: a friend vouched for is safer than a stranger."
++        s = tr("regulars text short, come back and never rob you. Ignore their texts and they cool off, then go. A regular may give a friend your number: a friend vouched for is safer than a stranger.")
+     elseif n == 49 then
+-        s = "now and then a regular has no cash at the hand-over and asks to owe you. Press " .. Y .. " again to let him, "
+-            .. "or cancel and he walks. TRAP, LINE, \"Owes you\": who owes. Most pay, some go quiet."
++        s = tr("now and then a regular has no cash at the hand-over and asks to owe you. Press {y} again to let him, or cancel and he walks. TRAP, LINE, \"Owes you\": who owes. Most pay, some go quiet.", { y = Y })
+     elseif n == 50 then
+-        s = "who, where and when you sell matters. A stranger or a new number asking for weight is a risk, the same spot every time "
+-            .. "draws eyes, daylight brings police, night brings stick-ups. Regulars warn you."
++        s = tr("who, where and when you sell matters. A stranger or a new number asking for weight is a risk, the same spot every time draws eyes, daylight brings police, night brings stick-ups. Regulars warn you.")
+     elseif n == 51 then
+-        s = "raids come with no countdown. Your people warn you: a car outside, someone asking questions, then the Plug says cool it. "
+-            .. "Cool your heat, get the work out, give the workers a break, stay away."
++        s = tr("raids come with no countdown. Your people warn you: a car outside, someone asking questions, then the Plug says cool it. Cool your heat, get the work out, give the workers a break, stay away.")
+     elseif n == 52 then
+-        s = "police on to you (HOT)? TRAP, LINE, \"Drop this number\" gets you a new phone and cools you down. "
+-            .. "Regulars find the new number over a day; people who barely know you never do."
++        s = tr("police on to you (HOT)? TRAP, LINE, \"Drop this number\" gets you a new phone and cools you down. Regulars find the new number over a day; people who barely know you never do.")
+     elseif n == 53 then
+-        s = "arrested with drugs on you: the lawyer sends his bill (TRAP, ORDERS, \"Lawyer's bill, pay some\") and a case stays open "
+-            .. "a few days, keeping your heat up. The Plug may offer a re-up on credit."
++        s = tr("arrested with drugs on you: the lawyer sends his bill (TRAP, ORDERS, \"Lawyer's bill, pay some\") and a case stays open a few days, keeping your heat up. The Plug may offer a re-up on credit.")
+     elseif n == 54 then
+-        s = "customers get locked up too, and someone tells you. One you did wrong may talk, and the heat finds you later. "
+-            .. "When he is out, his text starts \"I'm out.\""
++        s = tr("customers get locked up too, and someone tells you. One you did wrong may talk, and the heat finds you later. When he is out, his text starts \"I'm out.\"")
+     elseif n == 55 then
+-        s = "the toll zones on the motorways have police checks. The more you carry and the hotter you are, the likelier they wave you "
+-            .. "over. Stop and you are searched: carrying, you lose it. Drive on: stars and heat."
++        s = tr("the toll zones on the motorways have police checks. The more you carry and the hotter you are, the likelier they wave you over. Stop and you are searched: carrying, you lose it. Drive on: stars and heat.")
+     elseif n == 56 then
+-        s = "your workers have names. Work them too many days and they get tired and sloppy; pay late from BuckMe and they help themselves. "
+-            .. "Cook, Workers: \"Give the workers a break\". Locked up: a lawyer, or replace him."
++        s = tr("your workers have names. Work them too many days and they get tired and sloppy; pay late from BuckMe and they help themselves. Cook, Workers: \"Give the workers a break\". Locked up: a lawyer, or replace him.")
+     elseif n == 57 then
+-        s = "corners are dead at dawn and busy into the night. Come by your crews and keep them stocked, or the count comes up short. "
+-            .. "Cut product moves slower there and drives buyers off."
++        s = tr("corners are dead at dawn and busy into the night. Come by your crews and keep them stocked, or the count comes up short. Cut product moves slower there and drives buyers off.")
+     elseif n == 58 then
+-        s = "regulars in one part of town go quiet? Someone sells cheaper there; another regular names him. Push him off (gun away, "
+-            .. "lock on), rob him, out-sell him or put a crew on that block. TRAP, TURF WARS: how far he is."
++        s = tr("regulars in one part of town go quiet? Someone sells cheaper there; another regular names him. Push him off (gun away, lock on), rob him, out-sell him or put a crew on that block. TRAP, TURF WARS: how far he is.")
+     elseif n == 59 then
+-        s = "now and then a drug runs dry for a few days. A regular warns you a day ahead. One plug has none, the rest hold less, "
+-            .. "and customers want it more and pay more. Stock up when you hear."
++        s = tr("now and then a drug runs dry for a few days. A regular warns you a day ahead. One plug has none, the rest hold less, and customers want it more and pay more. Stock up when you hear.")
+     elseif n == 18 then
+         -- set 176s ("updat the tutorial to include all of this"): how a Cooker comes, and moving it
+-        s = "go home and walk into the kitchen (like Boobie's apartment): a Cooker appears there, to break your drugs down. "
+-            .. "Off the hob? Stand at the hob, " .. Y .. " on it, \"Move this Cooker to where you stand\"."
++        s = tr("go home and walk into the kitchen (like Boobie's apartment): a Cooker appears there, to break your drugs down. Off the hob? Stand at the hob, {y} on it, \"Move this Cooker to where you stand\".", { y = Y })
+     else
+-        return TU.RW and TU.RW.tut_end or "Tutorial done. Earn $2,500 to reach Ounce dealer: every level unlocks more (TRAP, ORDERS shows your level)."
++        local done = TU.RW and TU.RW.tut_end or tr("Tutorial done. Earn $2,500 to reach Ounce dealer: every level unlocks more (TRAP, ORDERS shows your level).")
++        TU.tips[done] = true
++        return done
+     end
+-    return "Tutorial " .. shown .. "/" .. TUT_N .. ": " .. s
++    local text = tr("Tutorial {n}/{total}: {text}", { n = shown, total = TUT_N, text = s })
++    TU.tips[text] = true      -- tut_say drops an older tip by this, not by its words (they may be another language's)
++    return text
+ end
+ 
+ -- A tutorial tip goes in line with the mod's messages; an older one still waiting is dropped.
+ local function tut_say(text)
+     for i = line_n, 1, -1 do
+-        if string.sub(line[i], 1, 9) == "Tutorial " then
++        if TU.tips[line[i]] then
+             table.remove(line, i)
+             line_n -= 1
+         end
+@@ -2311,7 +2434,9 @@
+         TU.cmd, tut_replay = false, false
+         if asked and tut >= 1 and tut <= TUT_N then
+             tut_go(99)
+-            tut_say("Tutorial off. To see it again: the app's SPOTS page, \"Tutorial on / off\".")
++            local off_said = CONFIG.tr("Tutorial off. To see it again: the app's SPOTS page, \"Tutorial on / off\".")
++            TU.tips[off_said] = true
++            tut_say(off_said)
+         else
+             tut_base = TU.sales
+             for k in TN do
+diff --color -ruN a/lib/drug_i18n.luau b/lib/drug_i18n.luau
+--- a/lib/drug_i18n.luau	1969-12-31 21:00:00.000000000 -0300
++++ b/lib/drug_i18n.luau	2026-12-23 21:11:10.507175351 -0300
+@@ -0,0 +1,340 @@
++-- drug_i18n: the mod's languages. English is the source and the fallback: the English sentence
++-- itself is the key, so a script says T("Start dealing") and a language file maps that sentence
++-- to its own words. A key a language lacks shows in English; nothing here can break a script.
++--
++--   T(en, vars)            the text, accents as the language writes them (for the game's own
++--                          notices, help box, phone and map)
++--   F(en, vars)            the same with accents folded to plain ASCII (for text the mod draws
++--                          itself: its letters are ASCII only)
++--   N(one, other, n, vars) plural: `one` when n == 1, else `other` (both are English keys; the
++--                          language file has a line for each); {n} is filled in. NF: folded.
++--   vars: {name} in the text is replaced from vars.name, so a language can move the words.
++--
++-- Which language: scripts\lib\drug_language.luau (language = "auto", or a tag such as "pt-BR").
++-- A language is the file scripts\lib\drug_loc_<tag with _ for ->.luau (see drug_locales\README.txt).
++-- No io library here, no utf8 library: the settings are a Luau file that is required.
++
++local I18N = {}
++
++local TAG = "drug_i18n: "
++local function log(text)
++	if type(vise) == "table" and type(vise.log) == "function" then
++		pcall(vise.log, TAG .. text)
++	end
++end
++
++-- Game language (LOCALIZATION::GET_CURRENT_LANGUAGE) is the 32-bit hash of the lowercase locale tag
++-- (the game may also report its base tag): the same hashing LeonidaExchange uses.
++local VARIANTS = {
++	en = { "en", "en-us", "en-gb" },
++	fr = { "fr", "fr-fr", "fr-ca" },
++	de = { "de", "de-de" },
++	it = { "it", "it-it" },
++	["es-ES"] = { "es", "es-es" },
++	["es-MX"] = { "es-mx", "es-419", "es-la", "es-us", "es-ar", "es-cl", "es-co" },
++	["pt-BR"] = { "pt", "pt-br" },
++	["pt-PT"] = { "pt-pt" },
++	pl = { "pl", "pl-pl" },
++	ru = { "ru", "ru-ru" },
++	ko = { "ko", "ko-kr" },
++	ja = { "ja", "ja-jp" },
++	["zh-CN"] = { "zh", "zh-cn", "zh-sg", "zh-hans" },
++	["zh-TW"] = { "zh-tw", "zh-hk", "zh-mo", "zh-hant" },
++}
++-- If the game answers with a small number instead of a hash: GTA V's own language ids.
++local SMALL = { [0] = "en", "fr", "de", "it", "es-ES", "pt-BR", "pl", "ru", "ko", "zh-TW", "ja", "es-MX", "zh-CN" }
++-- A bare language has no file of its own: which regional one stands in.
++local BASE = { pt = "pt-BR", es = "es-ES", zh = "zh-CN" }
++
++local function locale_hash(tag)
++	local hash = 0
++	for i = 1, #tag do
++		hash = bit32.band(hash + string.byte(tag, i), 0xFFFFFFFF)
++		hash = bit32.band(hash + bit32.lshift(hash, 10), 0xFFFFFFFF)
++		hash = bit32.bxor(hash, bit32.rshift(hash, 6))
++	end
++	hash = bit32.band(hash + bit32.lshift(hash, 3), 0xFFFFFFFF)
++	hash = bit32.bxor(hash, bit32.rshift(hash, 11))
++	return bit32.band(hash + bit32.lshift(hash, 15), 0xFFFFFFFF)
++end
++
++local BY_HASH = {}
++for tag, aliases in VARIANTS do
++	for _, alias in aliases do
++		BY_HASH[locale_hash(alias)] = tag
++	end
++end
++
++-- The game's language id, or nil.
++local function game_id()
++	local ok, id = pcall(function()
++		return vise.native.call("LOCALIZATION::GET_CURRENT_LANGUAGE", "->u32")
++	end)
++	if ok and type(id) == "number" then
++		return id
++	end
++	return nil
++end
++
++local function resolve(id)
++	if type(id) ~= "number" or id % 1 ~= 0 then
++		return nil
++	end
++	return BY_HASH[bit32.band(id, 0xFFFFFFFF)] or SMALL[id]
++end
++
++-- "pt_br", "PT-br", " pt-BR " -> "pt-BR"
++local function canonical(text)
++	text = string.lower(string.gsub(tostring(text), "%s", ""))
++	text = string.gsub(text, "_", "-")
++	local lang, region = string.match(text, "^(%a+)%-?(%a*)$")
++	if lang == nil then
++		return nil
++	end
++	if region ~= "" then
++		if #region == 4 then
++			return lang .. "-" .. string.upper(string.sub(region, 1, 1)) .. string.sub(region, 2)
++		end
++		return lang .. "-" .. string.upper(region)
++	end
++	return lang
++end
++
++-- ---- the settings ----
++local SETTINGS = { language = "auto", accents = true, units = "auto" }
++do
++	local ok, cfg = pcall(require, "drug_language")
++	if ok and type(cfg) == "table" then
++		if cfg.language ~= nil then
++			SETTINGS.language = tostring(cfg.language)
++		end
++		if cfg.units == "imperial" or cfg.units == "metric" then
++			SETTINGS.units = cfg.units
++		end
++		if cfg.accents == false then
++			SETTINGS.accents = false
++		end
++	else
++		log("no drug_language.luau (" .. tostring(cfg) .. "): language = auto")
++	end
++end
++
++-- ---- the language in use ----
++local MSG = nil            -- nil: English
++local chosen = "en"        -- the tag in use
++local settled = false      -- false: auto has not found the game's language yet
++local calls, tries = 0, 0
++
++local function load_tag(tag)
++	local candidates = { tag }
++	local base = string.match(tag, "^(%a+)%-")
++	if base ~= nil then
++		candidates[#candidates + 1] = base
++	end
++	local bare = BASE[base or tag]
++	if bare ~= nil then
++		candidates[#candidates + 1] = bare
++	end
++	for _, name in candidates do
++		if name == "en" then
++			return nil, "en"
++		end
++		local ok, m
++		if name == "pt-BR" then
++			ok, m = pcall(require, "drug_loc_pt_BR")      -- a literal name: the checkers can see it
++		else
++			ok, m = pcall(require, "drug_loc_" .. string.gsub(name, "-", "_"))      -- any other language file
++		end
++		if ok and type(m) == "table" then
++			return m, name
++		end
++	end
++	return nil, nil
++end
++
++local function choose()
++	local want = SETTINGS.language
++	local lowered = string.lower(string.gsub(want, "%s", ""))
++	if lowered == "" or lowered == "auto" then
++		tries += 1
++		local id = game_id()
++		local tag = resolve(id)
++		log(string.format("auto: the game says %s -> %s (try %d)", tostring(id), tostring(tag), tries))
++		if tag == nil then
++			if tries >= 30 then
++				settled = true
++				log("auto: the game's language is unknown: English")
++			end
++			return
++		end
++		settled = true
++		MSG, chosen = load_tag(tag)
++		chosen = chosen or "en"
++		if MSG == nil and chosen ~= "en" then
++			log("no language file for " .. tag .. ": English")
++		end
++		log("language in use: " .. chosen .. " (auto)")
++		return
++	end
++	settled = true
++	local tag = canonical(want)
++	if tag == nil then
++		log("language = \"" .. want .. "\" is not a language tag: English")
++		return
++	end
++	local m, name = load_tag(tag)
++	if m == nil and name == nil then
++		log("language = \"" .. want .. "\": no language file drug_loc_" .. string.gsub(tag, "-", "_") .. ".luau: English")
++		return
++	end
++	MSG, chosen = m, name
++	log("language in use: " .. chosen .. " (pinned: \"" .. want .. "\")")
++end
++
++-- auto may not know the game's language yet when the scripts load: it is asked again (every
++-- 300 calls, 30 times at most) until the game answers.
++local function ensure()
++	if settled then
++		return
++	end
++	calls += 1
++	if calls == 1 or calls % 300 == 0 then
++		choose()
++	end
++end
++
++-- ---- text ----
++local function fill(text, vars)
++	if vars == nil then
++		return text
++	end
++	return (string.gsub(text, "{([%w_]+)}", function(name)
++		local v = vars[name]
++		if v ~= nil then
++			return tostring(v)
++		end
++		return nil
++	end))
++end
++
++-- Accents to ASCII: the mod's own letters cover ASCII 32 to 126 only.
++local FOLD = {}
++do
++	local from = {
++		A = "ÀÁÂÃÄÅ", a = "àáâãäå", C = "Ç", c = "ç", E = "ÈÉÊË", e = "èéêë", I = "ÌÍÎÏ", i = "ìíîï",
++		N = "Ñ", n = "ñ", O = "ÒÓÔÕÖ", o = "òóôõö", U = "ÙÚÛÜ", u = "ùúûü", Y = "Ý", y = "ýÿ",
++	}
++	for plain, set in from do
++		for ch in string.gmatch(set, "[\194-\244][\128-\191]*") do
++			FOLD[ch] = plain
++		end
++	end
++	FOLD["“"], FOLD["”"], FOLD["‘"], FOLD["’"] = "\"", "\"", "'", "'"
++	FOLD["–"], FOLD["—"], FOLD["…"], FOLD["•"] = "-", "-", "...", "*"
++	FOLD["º"], FOLD["ª"], FOLD["°"] = "o", "a", "o"
++end
++local function fold(text)
++	return (string.gsub(text, "[\194-\244][\128-\191]*", function(ch)
++		return FOLD[ch] or "?"
++	end))
++end
++
++-- Units: units = "auto" follows the game's own settings (distance, weight), "metric" / "imperial" pin both.
++local UNIT_CACHE = {}
++local function metric(kind, native)
++	if SETTINGS.units == "metric" then
++		return true
++	elseif SETTINGS.units == "imperial" then
++		return false
++	end
++	local c = UNIT_CACHE[kind]
++	if c ~= nil then
++		return c
++	end
++	local ok, v = pcall(vise.native.call, native, "->b")
++	if ok and type(v) == "boolean" then
++		UNIT_CACHE[kind] = v
++		log("units: the game says " .. kind .. " is " .. (v and "metric" or "imperial"))
++		return v
++	end
++	return true      -- not known (yet): metric
++end
++local function metric_distance() return metric("distance", "MISC::SHOULD_USE_METRIC_MEASUREMENTS") end
++local function metric_weight() return metric("weight", "MISC::_SHOULD_USE_METRIC_WEIGHT") end
++local IMPERIAL_TEXT = nil
++
++local function lookup(en)
++	local m = MSG
++	if m ~= nil and chosen == "pt-BR" and not metric_weight() then
++		if IMPERIAL_TEXT == nil then
++			local ok, x = pcall(require, "drug_loc_pt_BR_imperial")
++			IMPERIAL_TEXT = ok and type(x) == "table" and x or false
++		end
++		if IMPERIAL_TEXT and IMPERIAL_TEXT[en] then
++			return IMPERIAL_TEXT[en]
++		end
++	end
++	if m ~= nil then
++		local s = m[en]
++		if type(s) == "string" and s ~= "" then
++			return s
++		end
++	end
++	return en
++end
++
++function I18N.T(en, vars)
++	ensure()
++	local text = fill(lookup(en), vars)
++	if SETTINGS.accents == false then
++		return fold(text)
++	end
++	return text
++end
++
++function I18N.F(en, vars)
++	ensure()
++	return fold(fill(lookup(en), vars))
++end
++
++local function plural(fn, one, other, n, vars)
++	local v = { n = n }
++	if vars ~= nil then
++		for k, x in vars do
++			v[k] = x
++		end
++	end
++	return fn(n == 1 and one or other, v)
++end
++
++function I18N.N(one, other, n, vars)
++	return plural(I18N.T, one, other, n, vars)
++end
++
++function I18N.NF(one, other, n, vars)
++	return plural(I18N.F, one, other, n, vars)
++end
++
++function I18N.tag()
++	ensure()
++	return chosen
++end
++
++-- A distance given in metres, in the units of drug_language.luau ("metric": m, km; "imperial": ft, mi).
++function I18N.dist(m)
++	m = tonumber(m) or 0
++	if not metric_distance() then
++		local ft = m * 3.28084
++		if ft < 528 then
++			return (ft >= 100 and math.floor(ft / 10 + 0.5) * 10 or math.floor(ft + 0.5)) .. " ft"
++		end
++		return string.format("%.1f mi", m / 1609.344)
++	end
++	if m >= 1000 then
++		return string.format("%.1f km", m / 1000)
++	end
++	return (m >= 100 and m - m % 10 or m) .. " m"
++end
++
++I18N.fold = fold
++return I18N
+diff --color -ruN a/lib/drug_language.luau b/lib/drug_language.luau
+--- a/lib/drug_language.luau	1969-12-31 21:00:00.000000000 -0300
++++ b/lib/drug_language.luau	2026-12-23 21:11:10.507211019 -0300
+@@ -0,0 +1,16 @@
++-- The language of the drug mod's own words (menu, TRAP app, tips, tutorial, the Plug's phone).
++-- Edit, save, and reload the scripts (or restart the game).
++--
++--   language = "auto"    follows the game's language (see vise.log: "drug_i18n: auto: ...")
++--   language = "pt-BR"   Brazilian Portuguese, whatever the game's language is
++--   language = "en"      English
++--
++-- A pinned language always wins over the game's. A language without a file here shows English.
++-- units = "auto"    follows the game's own settings (distance: km / miles, weight: grams / pounds)
++--   units = "metric" or "imperial": pin both, whatever the game says
++-- accents = false: show text without accents (use it if the game draws accented letters wrongly).
++return {
++	language = "auto",
++	accents = true,
++	units = "auto",
++}
+diff --color -ruN a/lib/drug_loc_pt_BR.luau b/lib/drug_loc_pt_BR.luau
+--- a/lib/drug_loc_pt_BR.luau	1969-12-31 21:00:00.000000000 -0300
++++ b/lib/drug_loc_pt_BR.luau	2026-12-23 21:11:10.507242969 -0300
+@@ -0,0 +1,393 @@
++-- Brazilian Portuguese (pt-BR) for the drug mod: English sentence -> Portuguese.
++-- See drug_locales\README.txt. {name} stays as it is; accents are folded to ASCII where the mod draws its own letters.
++return {
++	["ORDERS"] = "PEDIDOS",
++	["STASH"] = "ESTOQUE",
++	["SPOTS"] = "LOCAIS",
++	["LINE"] = "LINHA",
++	["TURF"] = "TURF",
++	["TURF WARS"] = "GUERRA DE TURF",
++	["Break down one"] = "Quebrar um",
++	["Break down all of it"] = "Quebrar tudo",
++	["Pack 1 g"] = "Embalar 1 g",
++	["Stash in the drug lab"] = "Guardar no laboratório",
++	["Take out of the drug lab"] = "Tirar do laboratório",
++	["Follow the waypoint."] = "Siga a rota.",
++	["They are waiting: hand over."] = "Estão esperando: entregue.",
++	["Get out and walk up."] = "Saia e chegue nele.",
++	["Coming over to your car."] = "Vindo até seu carro.",
++	["Lock on to them to sell."] = "Mire nele para vender.",
++	["In your car: hand over."] = "No seu carro: entregue.",
++	["Coming over to you."] = "Vindo até você.",
++	["Handing over..."] = "Entregando...",
++	["Paid when you hand it over."] = "Paga na entrega.",
++	["north"] = "norte",
++	["north-east"] = "nordeste",
++	["east"] = "leste",
++	["south-east"] = "sudeste",
++	["south"] = "sul",
++	["south-west"] = "sudoeste",
++	["west"] = "oeste",
++	["north-west"] = "noroeste",
++	["Corner dealer"] = "Vendedor de esquina",
++	["Ounce dealer"] = "Vendedor de 28 g",
++	["Weight mover"] = "Distribuidor",
++	["Kingpin"] = "Chefão",
++	["COLD"] = "FRIO",
++	["WARM"] = "MORNO",
++	["HOT"] = "QUENTE",
++	["BURNING"] = "INFERNO",
++	["HEAT"] = "CALOR",
++	["LIVE"] = "VIVO",
++	["KITCHEN"] = "LABORATÓRIO",
++	["THE PLUG"] = "O PLUG",
++	["The Plug"] = "O Plug",
++	["Supplier"] = "Fornecedor",
++	["Calling..."] = "Ligando...",
++	["Connected"] = "Conectado",
++	["Gang blocks"] = "Quarteirões de gangues",
++	["Pay, supply, or take the block."] = "Pague, abasteça ou tome.",
++	["{n} sale"] = "{n} venda",
++	["{n} sales"] = "{n} vendas",
++	["{tier} at {price}"] = "{tier} em {price}",
++	["top of the game"] = "o topo do jogo",
++	["Stop dealing"] = "Parar de vender",
++	["Start dealing"] = "Começar a vender",
++	["Stop posting up"] = "Parar de ficar de plantão",
++	["Post up"] = "Ficar de plantão",
++	["CORNER"] = "ESQUINA",
++	["Take it now"] = "Aceitar agora",
++	["Book it for {time}"] = "Marcar para {time}",
++	["later"] = "mais tarde",
++	["Another time"] = "Outra hora",
++	["Ignore it"] = "Ignorar",
++	["Hand over"] = "Entregar",
++	["Waypoint again"] = "Rota de novo",
++	["Cancel the order"] = "Cancelar pedido",
++	["On you"] = "Com você",
++	["{on} of {total} on"] = "{on} de {total} ligados",
++	["Customers ask for what is on."] = "Cliente pede o que está ligado.",
++	["Switch all off"] = "Desligar todos",
++	["Switch all on"] = "Ligar todos",
++	["deuces"] = "doses",
++	["{n} drug lab"] = "{n} laboratório",
++	["{n} drug labs"] = "{n} laboratórios",
++	["at a drug lab"] = "num laboratório",
++	["The Plug has no spot yet."] = "O Plug ainda não tem ponto.",
++	["You are with the Plug."] = "Você está com o Plug.",
++	["The Plug: {m} m {dir}"] = "O Plug: {m} m {dir}",
++	["Remove this drug lab"] = "Remover este laboratório",
++	["Set up a drug lab here"] = "Montar lab aqui",
++	["trap house only"] = "só trap house",
++	["Move the Plug here"] = "Mover o Plug para cá",
++	["Put the Plug here"] = "Pôr o Plug aqui",
++	["Waypoint to the Plug"] = "Rota até o Plug",
++	["here"] = "aqui",
++	["Tutorial on / off"] = "Tutorial ligar / desligar",
++	["Gang zones: all / discover / off"] = "Zonas de gangue: todas / descobrir / desligar",
++	["Gang zones: all shown on the map"] = "Zonas de gangue: todas aparecem no mapa",
++	["Gang zones: shown once you have been there"] = "Zonas de gangue: aparecem depois que você passa por lá",
++	["Gang zones: hidden"] = "Zonas de gangue: escondidas",
++	["Your line"] = "Sua linha",
++	["{n} person"] = "{n} pessoa",
++	["{n} people"] = "{n} pessoas",
++	["Loyalty 5+ never robs you."] = "Lealdade 5+ nunca te rouba.",
++	["Offer people samples"] = "Ofereça amostras",
++	["{n} bought   {loyalty}/10"] = "{n} comprou   {loyalty}/10",
++	["On you, stashed here (safe if you die), items carried."] = "Com você, guardado aqui (seguro se você morrer), itens levados.",
++	["Break ounces down, pack joints and baggies, stash."] = "Quebre porções de 28 g, embale baseados e sacolés, guarde.",
++	["Stash how much {drug}? Set it, then {key}."] = "Guardar quanto de {drug}? Ajuste e aperte {key}.",
++	["Take out how much {drug}? Set it, then {key}."] = "Tirar quanto de {drug}? Ajuste e aperte {key}.",
++	["< {amount}{unit} of {total} >"] = "< {amount}{unit} de {total} >",
++	["{key} on a drug does"] = "{key} numa droga faz",
++	["{have}   {kept} stashed   {carried} carried"] = "{have}   {kept} guardado   {carried} levado",
++	["{who} restocks every day, more as your rep grows."] = "{who} repõe o estoque todo dia, mais conforme sua fama cresce.",
++	["Paid from the cash you carry."] = "Pago com o dinheiro que você leva.",
++	["{key} on a drug buys"] = "{key} numa droga compra",
++	["{n} left"] = "{n} sobrando",
++	["D-pad move   A select   B close"] = "D-pad mover   A escolher   B fechar",
++	["I K move  J L page  U  O close"] = "I K mover  J L página  U  O fechar",
++	["MOVE  D-pad        SELECT  A        CLOSE  B"] = "MOVER  D-pad        ESCOLHER  A        FECHAR  B",
++	["MOVE  I K     SELECT  U     CLOSE  O"] = "MOVER  I K     ESCOLHER  U     FECHAR  O",
++	["AMOUNT  D-pad (up/down 10)     OK  A     BACK  B"] = "QTD  D-pad (cima/baixo 10)     OK  A     VOLTAR  B",
++	["AMOUNT  J L   BY 10  I K     OK  U     BACK  O"] = "QTD  J L   DE 10  I K     OK  U     VOLTAR  O",
++	["{n} deuce of {drug}"] = "{n} dose de {drug}",
++	["{n} deuces of {drug}"] = "{n} doses de {drug}",
++	["{n} g of {drug}"] = "{n} g de {drug}",
++	["{n} {drug}"] = "{n} {drug}",
++	["{n} deuce of {drug} for {who}"] = "{n} dose de {drug} para {who}",
++	["{n} deuces of {drug} for {who}"] = "{n} doses de {drug} para {who}",
++	["{n} g of {drug} for {who}"] = "{n} g de {drug} para {who}",
++	["{n} {drug} for {who}"] = "{n} {drug} para {who}",
++	["Nothing answered: the other drug scripts are not running."] = "Ninguém respondeu: os outros scripts de droga não estão rodando.",
++	["Take out your phone: {app} is on its home screen."] = "Pegue o celular: {app} está na tela inicial.",
++	["Take out your phone: {app} is on it."] = "Pegue o celular: o {app} está nele.",
++	["The {app} app is on your phone: take it out, pick it on the home screen."] = "O app {app} está no seu celular: pegue-o e escolha na tela inicial.",
++	["The {app} app is on your phone: take it out, press Triangle."] = "O app {app} está no seu celular: pegue-o e aperte Triângulo.",
++	["The {app} app is on your phone: take it out, press Y."] = "O app {app} está no seu celular: pegue-o e aperte Y.",
++	["The {app} app is on your phone: take it out, press O (Triangle on a pad)."] = "O app {app} está no seu celular: pegue-o e aperte O (Triângulo no controle).",
++	["{far} of you"] = "{far} de você",
++	["{m} m {dir} of you"] = "{m} m {dir} de você",
++	["DEALING - order under way"] = "VENDENDO - pedido em andamento",
++	["DEALING"] = "VENDENDO",
++	["OFF DUTY"] = "FORA DE SERVIÇO",
++	["The Plug - aim at him to buy"] = "O Plug - mire nele para comprar",
++	["The Plug - U to buy"] = "O Plug - U para comprar",
++	["The Plug - {far}"] = "O Plug - {far}",
++	["MENU  LB+Right"] = "MENU  LB+Direita",
++	["MENU  O"] = "MENU  O",
++	["TAKE IT {take}   LATER {later}   IGNORE {no}"] = "ACEITAR {take}   DEPOIS {later}   IGNORAR {no}",
++	["{price} when you hand it over"] = "{price} na entrega",
++	["SELL        CANCEL  {no}"] = "VENDER        CANCELAR  {no}",
++	["HAND OVER  {yes}        CANCEL  {no}"] = "ENTREGAR  {yes}        CANCELAR  {no}",
++	["{act}        CANCEL  {no}"] = "{act}        CANCELAR  {no}",
++	["SELL  hold LT on them, press Y"] = "VENDER  mire com LT, aperte Y",
++	["HAND OVER  Y"] = "ENTREGAR  Y",
++	["They are coming over to your car."] = "Estão vindo até seu carro.",
++	["Deliver {what} ({price}): {far}"] = "Entregar {what} ({price}): {far}",
++	["Deliver {what} ({price})"] = "Entregar {what} ({price})",
++	["Get out and walk up to {who}"] = "Saia e chegue em {who}",
++	["{who} is coming over to your car"] = "{who} está vindo até seu carro",
++	["Hold LT on {who} and press Y to sell"] = "Segure LT em {who} e aperte Y para vender",
++	["Hold LT and press Y to sell"] = "Segure LT e aperte Y para vender",
++	["Press {key} to hand it over to {who}"] = "Aperte {key} para entregar a {who}",
++	["Accept"] = "Aceitar",
++	["Later"] = "Depois",
++	["Decline"] = "Recusar",
++	["Take it"] = "Aceitar",
++	["Ignore"] = "Ignorar",
++	["(hold LB)"] = "(segure LB)",
++	["(hold)"] = "(segure)",
++	["{who} is calling"] = "{who} está ligando",
++	["A take, LB+X later, LB+B ignore."] = "A aceitar, LB+X depois, LB+B ignorar.",
++	["Y take, H later, N ignore."] = "Y aceitar, H depois, N ignorar.",
++	["Stash empty - break down an ounce in a drug lab"] = "Estoque vazio - quebre 28 g num laboratório",
++	["gang"] = "gangue",
++	["{place}  wave {wave}/{waves}  "] = "{place}  onda {wave}/{waves}  ",
++	["{left} left"] = "{left} restantes",
++	["Kill the {gang} to take {place}: {left} left"] = "Mate a {gang} para tomar {place}: {left} restantes",
++	["Kill the {gang} to take {place}: {left} left (wave {wave} of {waves})"] = "Mate a {gang} para tomar {place}: {left} restantes (onda {wave} de {waves})",
++	["Vice Hustling"] = "Vice Hustling",
++	["Trap houses"] = "Trap houses",
++	["Drug labs"] = "Laboratórios",
++	["Plugs"] = "Plugs",
++	["Shipments"] = "Carregamentos",
++	["Orders"] = "Pedidos",
++	["Gang dealers"] = "Dealers de gangues",
++	["The Plug: I'm not set up anywhere yet. Hit me up later."] = "O Plug: ainda não montei ponto em lugar nenhum. Me chama depois.",
++	["I'm right here with you."] = "Tô aqui do seu lado.",
++	["I'm {m} m {dir} of you, same spot as always."] = "Tô a {m} m {dir} de você, no mesmo ponto de sempre.",
++	["The Plug: {where} I'm out for today. Come back tomorrow."] = "O Plug: {where} Acabou tudo por hoje. Volta amanhã.",
++	["The Plug: {where} Today I've got {items} and {n} more. Prices are an ounce."] = "O Plug: {where} Hoje tenho {items} e mais {n}. Preços por 28 g.",
++	["The Plug: {where} Today I've got {items}. Prices are an ounce."] = "O Plug: {where} Hoje tenho {items}. Preços por 28 g.",
++	["hold LT on him"] = "mire nele com LT",
++	["go up to him"] = "chegue nele",
++	["hold LT on the customer"] = "mire o cliente com LT",
++	["go up to the customer"] = "chegue no cliente",
++	["hold LT on someone on the street"] = "mire alguém na rua com LT",
++	["go up to someone on the street"] = "chegue em alguém na rua",
++	["hold LT on their men"] = "mire os caras deles com LT",
++	["go up to their men"] = "chegue nos caras deles",
++	["hold LT on one"] = "mire um deles com LT",
++	["go up to one"] = "chegue num deles",
++	["hold LT on one of them"] = "mire um dos caras com LT",
++	["go up to one of them"] = "chegue num dos caras",
++	["hold LT on them"] = "mire neles com LT",
++	["go up to them"] = "chegue neles",
++	["once they say you move weight"] = "quando disserem que você move peso",
++	["as a Weight mover"] = "como Distribuidor",
++	["once their people buy from you"] = "quando o pessoal deles comprar de você",
++	["D-pad left / right"] = "D-pad esquerda / direita",
++	["Hold LB + X"] = "Segure LB + X",
++	["U or the phone's own select"] = "U ou o select do celular",
++	["Tutorial {n}/{total}: {text}"] = "Tutorial {n}/{total}: {text}",
++	["Tutorial done. Earn $2,500 to reach Ounce dealer: every level unlocks more (TRAP, ORDERS shows your level)."] = "Tutorial concluído. Ganhe $2,500 para virar Vendedor de 28 g: cada nível libera mais (TRAP, PEDIDOS mostra seu nível).",
++	["Tutorial off. To see it again: the app's SPOTS page, \"Tutorial on / off\"."] = "Tutorial desligado. Para ver de novo: página LOCAIS do app, \"Tutorial ligar / desligar\".",
++	["take out your phone and open TRAP (the round plug icon). The whole mod runs from it."] = "pegue o celular e abra o TRAP (o ícone redondo de plug). O mod inteiro roda por ele.",
++	["take out your phone and press {key} to open TRAP. The whole mod runs from it."] = "pegue o celular e aperte {key} para abrir o TRAP. O mod inteiro roda por ele.",
++	["in TRAP, page SPOTS ({dpad}): pick \"Waypoint to the Plug\" with {btn}."] = "no TRAP, página LOCAIS ({dpad}): escolha \"Rota até o Plug\" com {btn}.",
++	["at the Plug, {lock} and press {y}. Buy an ounce with your cash."] = "no Plug, {lock} e aperte {y}. Compre 28 g com seu dinheiro.",
++	["trap houses: buy one in TRAP, SPOTS (the house icons on your map). Its drug lab, on the cooker inside, can cook too, and nobody else comes in."] = "trap houses: compre uma no TRAP, LOCAIS (os ícones de casa no mapa). O laboratório dela, no cooker lá dentro, também cozinha, e ninguém mais entra.",
++	["{y} on the Cooker: \"Break down one\" turns the game's drug items into grams. Grams are what you sell; an ounce from the Plug is grams already."] = "{y} no Cooker: \"Break down one\" transforma os itens de droga do jogo em gramas. Gramas é o que você vende; a porção de 28 g do Plug já vem em gramas.",
++	["TRAP, ORDERS: \"Start dealing\". Customers start texting you."] = "TRAP, PEDIDOS: \"Começar a vender\". Os clientes começam a te mandar mensagem.",
++	["when a customer texts (your phone rings), accept with {key}."] = "quando um cliente mandar mensagem (o celular toca), aceite com {key}.",
++	["follow the $ on your map, {lock} and press {y} to hand it over."] = "siga o $ no mapa, {lock} e aperte {y} para entregar.",
++	["now cooking: at your trap house's drug lab, {y}, Cook, \"Where is the Cook?\". Follow the route."] = "agora cozinhar: no laboratório da sua trap house, {y}, Cook, \"Where is the Cook?\". Siga a rota.",
++	["at the Cook, {lock} and press {y} (it works from 10 m off). Buy a Tub of Chemicals, the Lab glass, a Plant pot and a Weed seed. He sells even while a batch cooks."] = "no Cook, {lock} e aperte {y} (funciona a 10 m). Compre Tub of Chemicals, Lab glass, Plant pot e Weed seed. Ele vende até com um lote cozinhando.",
++	["at your drug lab: Cook, Set up the gear, put the Lab glass down. Then Cook, Crystal. Nobody tells you when it is done: look after 5 minutes and collect it from the glass. It sets at the lab: Cook, \"What I have\"."] = "no laboratório: Cook, Set up the gear, ponha o Lab glass. Depois Cook, Crystal. Ninguém avisa quando acaba: olhe após 5 minutos e pegue no vidro. Fica no lab: Cook, \"What I have\".",
++	["growing weed: no Plant pot yet? Buy one ($500) and a Weed seed ($150) from the Cook, \"Growing and cutting\". Then at your drug lab: Cook, Set up the gear, \"Put a plant pot here\", and put it down."] = "plantar maconha: sem Plant pot? Compre um ($500) e uma Weed seed ($150) do Cook, \"Growing and cutting\". No lab: Cook, Set up the gear, \"Put a plant pot here\" e ponha no chão.",
++	["{y} on the pot's \"Plant seed\" prompt. The plant grows in about 15 minutes, also while you are away. The prompt says how it looks."] = "{y} em \"Plant seed\" no vaso. A planta cresce em uns 15 minutos, até com você longe. O prompt mostra como ela está.",
++	["when the pot's prompt says \"Water plant\", press {y}. A plant wants water twice: when it is planted and once more later on. Look after it and it gives more."] = "quando o vaso pedir \"Water plant\", aperte {y}. A planta quer água duas vezes: ao plantar e mais uma vez depois. Cuide bem e ela rende mais.",
++	["when the pot's prompt says \"Harvest\", press {y}. The Weed hangs at the lab to dry for half a day: take it from Cook, \"What I have\". Taken wet, it is weaker."] = "quando o vaso pedir \"Harvest\", aperte {y}. A Weed seca no lab por meio dia: pegue em Cook, \"What I have\". Úmida, é mais fraca.",
++	["trap houses: in TRAP, SPOTS, pick a house of yours. The GPS takes you to its drug lab."] = "trap houses: no TRAP, LOCAIS, escolha uma casa sua. O GPS leva você ao laboratório dela.",
++	["at its front door, hold {y} on the prompt to unlock it. Doors start locked, and a locked door stays shut."] = "na porta da frente, segure {y} no prompt para destrancar. As portas começam trancadas e porta trancada não abre.",
++	["new customers: {lock} and press {y} on \"Offer a sample\". At a delivery the customer hands you the cash, then takes the package from your hand."] = "clientes novos: {lock} e aperte {y} em \"Offer a sample\". Na entrega o cliente te dá o dinheiro e pega o pacote da sua mão.",
++	["carry more than an ounce and you wear a backpack; more than a pound, a duffel bag. They go when the drugs do."] = "leve mais de 28 g e você usa mochila; mais de 450 g, bolsa de lona. Somem junto com a droga.",
++	["the gangs: the red squares on your map are their blocks, 22 of them, held by 8 gangs. Their men hang out and deal there. TRAP, TURF WARS lists the nearest blocks and your pull on each."] = "as gangues: os quadrados vermelhos no mapa são os quarteirões delas, 22 de 8 gangues. Os caras ficam e vendem lá. TRAP, GUERRA DE TURF lista os mais próximos e seu domínio em cada.",
++	["sell on a gang's block without their leave and it goes: a word, then a hold-up (stand still and they take half; run or fight and they shoot), then guns. A punch is a fist fight, until a weapon comes out."] = "venda no quarteirão sem permissão e rola: um aviso, depois um assalto (parado, levam metade; fugir ou reagir, atiram), depois tiro. Soco é briga de mão, até sacarem arma.",
++	["their leave: TRAP, TURF WARS, their tax (15% of what you sell there). Or, {wm}, supply them: {lock} and press {y}, \"Find the boss\". After a few one tells you: he goes on your map and GPS."] = "a permissão: TRAP, GUERRA DE TURF, taxa de 15% do que vender lá. Ou, {wm}, abasteça: {lock} e aperte {y}, \"Find the boss\". Depois de alguns, um conta: ele vai pro mapa e GPS.",
++	["you can sell from your car: stop beside the customer and they get in. No time for a text? {key} books it for later."] = "dá para vender do carro: pare ao lado do cliente e ele entra. Sem tempo? {key} marca para depois.",
++	["TRAP, STASH: the grams on you; press a drug and customers stop (or start) asking for it. TRAP, LINE: everyone with your number and how they stand with you, from new to family."] = "TRAP, ESTOQUE: as gramas com você; aperte uma droga e os clientes param (ou voltam) de pedir. TRAP, LINHA: todos com seu número e como estão com você, de novo a família.",
++	["cash and BuckMe: the Plug and the Cook take the cash you carry, and your wallet holds $20,000 (the rest comes as you make room). What you buy in TRAP is paid from BuckMe."] = "dinheiro e BuckMe: o Plug e o Cook pegam o dinheiro que você leva, e a carteira cabe $20,000 (o resto vem conforme abre espaço). O que compra no TRAP sai do BuckMe.",
++	["heat (in TRAP) rises with every sale, faster on the same corner. Hot dealers meet undercover police, searches and raids. Stop dealing and it cools faster, or TRAP, ORDERS, \"Lawyer clears heat\" ($15,000)."] = "o calor (no TRAP) sobe a cada venda, mais rápido na mesma esquina. Quente, você topa com policiais disfarçados, revistas e batidas. Parar esfria mais rápido, ou TRAP, PEDIDOS, \"Lawyer clears heat\" ($15,000).",
++	["some customers pull a gun, and some drop-offs are a gang's set-up: they take everything. Kill them and walk up to the body for your drugs. Regulars never rob you."] = "alguns clientes sacam arma, e algumas entregas são armadilha de gangue: levam tudo. Mate-os e chegue no corpo para pegar suas drogas. Fiéis nunca te roubam.",
++	["killed or arrested: the drugs on you are gone. What is in a drug lab stays: {y} on your drug lab, \"Stash in the drug lab\"."] = "morto ou preso: a droga com você some. O que está no laboratório fica: {y} no laboratório, \"Guardar no laboratório\".",
++	["your name grows with the money you earn: Ounce dealer at $2,500, Weight mover at $25,000, Kingpin at $150,000. Each brings bigger orders and unlocks more. TRAP, ORDERS shows where you stand."] = "seu nome cresce com o dinheiro: Vendedor de 28 g com $2,500, Distribuidor com $25,000, Chefão com $150,000. Cada um traz pedidos maiores e libera mais. TRAP, PEDIDOS mostra onde você está.",
++	["more to cook at a drug lab: MDMA and Percocets at the Pill press, Acid at the Lab glass, Crack at the Crack pot, Purple Drank and THC Vapes at the lab. \"More to make\": Shrooms, Steroids. The Cook sells the gear."] = "mais para cozinhar no lab: MDMA e Percocets na Pill press, Acid no Lab glass, Crack na Crack pot, Purple Drank e THC Vapes no lab. \"More to make\": Shrooms, Steroids. O Cook vende o equipamento.",
++	["{wm}: hire cooks and a grower at a drug lab (TRAP, SPOTS). They work while you are out, restocks paid from BuckMe. {lock} and press {y}, \"Collect\". A grow room ($100,000) holds 12 pots."] = "{wm}: contrate cozinheiros e plantador no lab (TRAP, LOCAIS). Trabalham sem você, reposição do BuckMe. {lock} e aperte {y}, \"Collect\". Sala de cultivo ($100,000): 12 vasos.",
++	["{wm}: TRAP, TURF WARS, \"Hire a corner here\" ($15,000) where you stand. Give the crew drugs: they sell and keep 30%. {lock} and press {y} to collect, or to hire him as a bodyguard."] = "{wm}: TRAP, GUERRA DE TURF, \"Hire a corner here\" ($15,000) onde estiver. Dê droga à equipe: vendem e levam 30%. {lock} e aperte {y} para recolher ou contratar segurança.",
++	["at the boss: {lock} and press {y}, \"Talk business\". He orders ounces at 65% of the street price. Carry them to his men on any block of theirs, on foot, within 2 game days: you sell there free for 3 days."] = "no chefe: {lock} e aperte {y}, \"Talk business\". Ele pede porções de 28 g a 65% do preço de rua. Leve aos caras dele em qualquer quarteirão, a pé, em 2 dias de jogo: você vende lá livre por 3 dias.",
++	["taking a block: your pull grows with each sale you and your corner crews make there without their leave. At 100% it is yours, no shot fired. Or put 5 of their men down: a war, 30 down and it is yours, with heat and payback."] = "tomar um quarteirão: seu domínio cresce a cada venda sua e das equipes lá sem permissão. Com 100% é seu, sem tiro. Ou derrube 5 deles: guerra, com 30 derrubados é seu, com calor e revanche.",
++	["payback: an angry gang robs your corners and trap house stashes, and pushes back onto blocks you took. TRAP, TURF WARS: a truce ($10,000 from BuckMe) buys 2 game days of peace."] = "revanche: gangue irritada rouba suas esquinas e o estoque das trap houses, e retoma quarteirões seus. TRAP, GUERRA DE TURF: uma trégua ($10,000 do BuckMe) dá 2 dias de jogo de paz.",
++	["your own blocks: what you sell there pays 20% more, your corner crews' sales 25% more. Your men hang out on them: {lock} and press {y}, \"Recruit him, free\", for a homie at your side."] = "seus quarteirões: o que vende lá paga 20% a mais, vendas das equipes 25% a mais. Seus caras ficam lá: {lock} e aperte {y}, \"Recruit him, free\", e ganhe um parceiro.",
++	["TRAP, ORDERS, \"Buy a tip on a dealer\" ($2,000 from BuckMe) marks a rival dealer on your map. He has up to 2 men, or none. Rob him at gunpoint (most give up), or kill him and loot the body: it grows your pull on his gang's blocks too."] = "TRAP, PEDIDOS, \"Buy a tip on a dealer\" ($2,000 do BuckMe) marca um rival no mapa. Ele tem até 2 caras, ou nenhum. Roube na mira (a maioria desiste) ou mate e pegue do corpo: isso aumenta seu domínio nos quarteirões da gangue.",
++	["TRAP, ORDERS, \"Post up\": customers walk up to you for an ounce or less, one every few seconds, twice as often near a corner of yours. Walk around as you like. Bigger orders still text for delivery."] = "TRAP, PEDIDOS, \"Ficar de plantão\": clientes vêm até você por 28 g ou menos, um a cada poucos segundos, o dobro perto de uma esquina sua. Ande à vontade. Pedidos grandes ainda vêm por mensagem.",
++	["a walk-up stops beside you: {lock} and press {y} to sell. Some pull a gun, and the hotter you are the more of them are undercover police, with no warning."] = "cliente a pé para ao seu lado: {lock} e aperte {y} para vender. Alguns sacam arma, e quanto mais quente você está, mais são policiais disfarçados, sem aviso.",
++	["sell to an undercover and the drugs are gone: the officer tries to arrest you, with one star at first and more if you get away. Run, or put him down and loot him to take your drugs back."] = "vendeu para um disfarçado e a droga já era: o policial tenta te prender, com uma estrela e mais se fugir. Corra, ou derrube e saqueie ele para pegar a droga de volta.",
++	["who buys what: vagrants, junkies and tweakers want Crack and Crystal; gang members Cocaine, Purple Drank and Percocets; suits Cocaine; hippies and skaters Weed, Shrooms and Acid; ravers MDMA; bodybuilders Steroids."] = "quem compra o quê: mendigos, viciados e noiados querem Crack e Crystal; gangues Cocaine, Purple Drank e Percocets; engravatados Cocaine; hippies e skatistas Weed, Shrooms e Acid; ravers MDMA; marombeiros Steroids.",
++	["during a story mission every order is called off and the gangs' payback waits. On the pause map, the \"Vice Hustling\" filter shows or hides the mod's markers."] = "em missão da história todo pedido é cancelado e a revanche das gangues espera. No mapa do menu, o filtro \"Vice Hustling\" mostra ou esconde os marcadores do mod.",
++	["more plugs sell cheaper. Deliveries bring rumours (a \"Plug rumour\" marker), or TRAP, SPOTS, \"Buy a plug tip\" ($5,000). Walk up to him and he is yours to buy from."] = "mais plugs vendem mais barato. Entregas trazem rumores (marcador \"Plug rumour\"), ou TRAP, LOCAIS, \"Buy a plug tip\" ($5,000). Chegue nele e pode comprar dele.",
++	["once you know the Cartel Man: TRAP, ORDERS, import kilos by sea. Pick them up at the port: an ambush or the police may be waiting."] = "depois de conhecer o Cartel Man: TRAP, PEDIDOS, importe quilos por mar. Busque no porto: pode ter emboscada ou polícia esperando.",
++	["\"Stretch your product\" (at a Cooker or a drug lab) cuts Cocaine, Crack, Crystal, MDMA and lean: more to sell, but customers notice and buy less. \"How pure is what I carry\" tells you."] = "\"Stretch your product\" (no Cooker ou lab) batiza Cocaine, Crack, Crystal, MDMA e lean: mais para vender, mas clientes notam e compram menos. \"How pure is what I carry\" mostra.",
++	["what you cook or harvest is not ready at once: it dries or sets at that drug lab, also while you are away. Cook, \"What I have\" shows how it looks. Taken early, it is weaker. A worker there tells you when it is ready."] = "o que cozinha ou colhe não fica pronto na hora: seca ou firma no lab, até com você longe. Cook, \"What I have\" mostra como está. Pego cedo, é mais fraco. Um funcionário avisa quando está pronto.",
++	["regulars text short, come back and never rob you. Ignore their texts and they cool off, then go. A regular may give a friend your number: a friend vouched for is safer than a stranger."] = "fiéis mandam mensagem curta, voltam e nunca roubam. Ignore e eles esfriam, depois somem. Um fiel pode passar seu número a um amigo: amigo indicado é mais seguro que estranho.",
++	["now and then a regular has no cash at the hand-over and asks to owe you. Press {y} again to let him, or cancel and he walks. TRAP, LINE, \"Owes you\": who owes. Most pay, some go quiet."] = "às vezes um fiel está sem grana na entrega e pede fiado. Aperte {y} de novo para deixar, ou cancele e ele vai embora. TRAP, LINHA, \"Owes you\": quem deve. A maioria paga, alguns somem.",
++	["who, where and when you sell matters. A stranger or a new number asking for weight is a risk, the same spot every time draws eyes, daylight brings police, night brings stick-ups. Regulars warn you."] = "quem, onde e quando você vende importa. Estranho ou número novo pedindo peso é risco, o mesmo ponto sempre chama atenção, de dia vem polícia, de noite assalto. Fiéis te avisam.",
++	["raids come with no countdown. Your people warn you: a car outside, someone asking questions, then the Plug says cool it. Cool your heat, get the work out, give the workers a break, stay away."] = "batida vem sem aviso. Seu pessoal avisa: carro lá fora, alguém perguntando, aí o Plug manda parar. Esfrie o calor, tire o material, dê folga aos funcionários, fique longe.",
++	["police on to you (HOT)? TRAP, LINE, \"Drop this number\" gets you a new phone and cools you down. Regulars find the new number over a day; people who barely know you never do."] = "polícia na sua cola (QUENTE)? TRAP, LINHA, \"Drop this number\" dá um celular novo e esfria. Fiéis acham o número novo em um dia; quem mal te conhece nunca acha.",
++	["arrested with drugs on you: the lawyer sends his bill (TRAP, ORDERS, \"Lawyer's bill, pay some\") and a case stays open a few days, keeping your heat up. The Plug may offer a re-up on credit."] = "preso com droga: o advogado manda a conta (TRAP, PEDIDOS, \"Lawyer's bill, pay some\") e o caso fica aberto uns dias, mantendo o calor. O Plug pode oferecer reposição fiado.",
++	["customers get locked up too, and someone tells you. One you did wrong may talk, and the heat finds you later. When he is out, his text starts \"I'm out.\""] = "clientes também são presos, e alguém te conta. Um que você prejudicou pode falar, e o calor te acha depois. Quando sai, a mensagem dele começa com \"I'm out.\"",
++	["the toll zones on the motorways have police checks. The more you carry and the hotter you are, the likelier they wave you over. Stop and you are searched: carrying, you lose it. Drive on: stars and heat."] = "os pedágios das rodovias têm blitz. Quanto mais leva e mais quente está, mais provável mandarem parar. Pare e é revistado: levando, perde tudo. Siga: estrelas e calor.",
++	["your workers have names. Work them too many days and they get tired and sloppy; pay late from BuckMe and they help themselves. Cook, Workers: \"Give the workers a break\". Locked up: a lawyer, or replace him."] = "seus funcionários têm nome. Muitos dias seguidos e cansam e relaxam; pagar atrasado do BuckMe e eles se servem. Cook, Workers: \"Give the workers a break\". Preso: advogado, ou troque.",
++	["corners are dead at dawn and busy into the night. Come by your crews and keep them stocked, or the count comes up short. Cut product moves slower there and drives buyers off."] = "esquinas morrem de madrugada e bombam à noite. Passe nas equipes e reponha, ou a conta não fecha. Produto batizado vende mais devagar lá e afasta compradores.",
++	["regulars in one part of town go quiet? Someone sells cheaper there; another regular names him. Push him off (gun away, lock on), rob him, out-sell him or put a crew on that block. TRAP, TURF WARS: how far he is."] = "fiéis de uma região sumiram? Alguém vende mais barato lá; outro fiel dedura. Expulse (arma guardada, mire), roube, venda mais ou ponha uma equipe lá. TRAP, GUERRA DE TURF: a distância dele.",
++	["now and then a drug runs dry for a few days. A regular warns you a day ahead. One plug has none, the rest hold less, and customers want it more and pay more. Stock up when you hear."] = "de vez em quando uma droga some por uns dias. Um fiel avisa um dia antes. Um plug fica sem, os outros têm menos, e clientes querem mais e pagam mais. Estoque ao ouvir.",
++	["go home and walk into the kitchen (like Boobie's apartment): a Cooker appears there, to break your drugs down. Off the hob? Stand at the hob, {y} on it, \"Move this Cooker to where you stand\"."] = "vá para casa e entre na cozinha (como o apê do Boobie): aparece um Cooker para quebrar suas drogas. Fora do fogão? Fique no fogão, {y} nele, \"Move this Cooker to where you stand\".",
++	["Buy {name}"] = "Comprar {name}",
++	["{name} (for sale)"] = "{name} (à venda)",
++	["Walk into a trap house for sale to buy it: they are on your map (the houses with a dollar sign)."] = "Entre numa trap house à venda para comprá-la: elas estão no mapa (as casas com cifrão).",
++	["Still paying for the last one..."] = "Ainda pagando a última...",
++	["Get out of the vehicle first."] = "Saia do veículo primeiro.",
++	["{name} is yours ({price} from BuckMe). Its drug lab is on the cooker inside: go in and it is there."] = "{name} é sua ({price} do BuckMe). O laboratório fica no cooker lá dentro: é só entrar.",
++	["{name}: front door found. Hold Triangle at it to lock or unlock it."] = "{name}: porta da frente encontrada. Segure Triângulo nela para trancar ou destrancar.",
++	["Hold to unlock"] = "Segure para destrancar",
++	["Hold to lock"] = "Segure para trancar",
++	["Locked"] = "Trancada",
++	["Unlocked"] = "Destrancada",
++	["Unlocking {pct}%"] = "Destrancando {pct}%",
++	["Locking {pct}%"] = "Trancando {pct}%",
++	["The route to {name} is off. It is still on your map."] = "A rota para {name} foi desligada. Ela continua no mapa.",
++	["{name} is {m} m away. The route to its drug lab is on your GPS."] = "{name} fica a {m} m. A rota para o laboratório está no GPS.",
++	["{name} is {m} m away. The route to its front door is on your GPS."] = "{name} fica a {m} m. A rota para a porta da frente está no GPS.",
++	["You are in {name}. Set up drug labs here on this page."] = "Você está em {name}. Monte laboratórios aqui nesta página.",
++	["{name} is {m} m {dir} of you: the house with the dollar sign on your map. Walk in through its door."] = "{name} fica a {m} m {dir} de você: a casa com cifrão no mapa. Entre pela porta.",
++	["{name} is {m} m {dir} of you: the house with the dollar sign on your map. For sale for {price} from BuckMe: walk in and pick Buy on this page."] = "{name} fica a {m} m {dir} de você: a casa com cifrão no mapa. À venda por {price} do BuckMe: entre e escolha Comprar nesta página.",
++	["Collect corner cash"] = "Recolher grana da esquina",
++	["Stock the corner"] = "Abastecer a esquina",
++	["Hire a corner here"] = "Contratar esquina aqui",
++	["Send bodyguards home"] = "Mandar seguranças embora",
++	["Cash to BuckMe"] = "Grana para o BuckMe",
++	["Hire workers at a drug lab"] = "Contratar funcionários no lab",
++	["Make grow room"] = "Montar sala de cultivo",
++	["Hire another grower"] = "Contratar outro plantador",
++	["This cooker is set up: press Triangle on it to break down your drugs."] = "Este cooker está pronto: aperte Triângulo nele para quebrar suas drogas.",
++	["You were arrested, but your lawyer got it thrown out: you keep your drugs. Pay him again for the next time."] = "Você foi preso, mas o advogado derrubou o caso: você fica com as drogas. Pague ele de novo para a próxima.",
++	["Could not read your position."] = "Não foi possível ler sua posição.",
++	["Drug labs only go in a trap house of yours. Buy one in TRAP, SPOTS: they are on your map (a house with a dollar sign)."] = "Laboratórios só vão numa trap house sua. Compre uma no TRAP, LOCAIS: elas estão no mapa (casa com cifrão).",
++	["No room for more drug labs."] = "Sem espaço para mais laboratórios.",
++	["Down. Loot him (dead or knocked out) to take your drugs back."] = "Caiu. Saqueie ele (morto ou desacordado) para pegar suas drogas de volta.",
++	["Your drugs and the cash are gone: the robbers got away with them, or you left them on the bodies."] = "Suas drogas e o dinheiro sumiram: os ladrões fugiram com tudo, ou você deixou nos corpos.",
++	["The Cooker is here now."] = "O Cooker está aqui agora.",
++	["Same corner again: more heat. Deal somewhere else."] = "Mesma esquina de novo: mais calor. Venda em outro lugar.",
++	["You walked off before the officer could stop you."] = "Você saiu antes de o policial te parar.",
++	["Stop and search: the officer found your drugs. Run, or you are going in."] = "Revista: o policial achou suas drogas. Corra, ou você vai preso.",
++	["A police officer is eyeing you. Walk away now, or he will search you."] = "Um policial está de olho em você. Saia agora, ou ele vai te revistar.",
++	["The Plug is not ready yet. Try again in a moment."] = "O Plug ainda não está pronto. Tente de novo daqui a pouco.",
++	["Get closer to the drug lab."] = "Chegue mais perto do laboratório.",
++	["You can only do that at a drug lab of yours."] = "Só dá para fazer isso num laboratório seu.",
++	["Still working on the last one..."] = "Ainda trabalhando na última...",
++	["Could not read your inventory."] = "Não foi possível ler seu inventário.",
++	["Dealing is on, but your stash is empty: break down an ounce in a drug lab first."] = "Você está vendendo, mas o estoque está vazio: quebre 28 g num laboratório primeiro.",
++	["Dealing is on, but everything in your stash is switched off: see STASH on your phone."] = "Você está vendendo, mas tudo no estoque está desligado: veja ESTOQUE no celular.",
++	["Dealing is off."] = "Você não está vendendo.",
++	["You have too many orders already."] = "Você já tem pedidos demais.",
++	["Nothing to sell: nobody would walk up."] = "Nada para vender: ninguém viria até você.",
++	["Posted up. Small orders walk up to you; bigger ones still text."] = "De plantão. Pedidos pequenos vêm até você; os maiores ainda vêm por mensagem.",
++	["This is your corner: more customers come by."] = "Esta é a sua esquina: mais clientes aparecem.",
++	["Not interested."] = "Sem interesse.",
++	["Nobody close enough to offer a sample to."] = "Ninguém perto o bastante para oferecer amostra.",
++	["No sample to offer: you have no loose grams of a drug you sell."] = "Sem amostra: você não tem gramas soltas de uma droga que vende.",
++	["Greet them first (Triangle / Y, F on a keyboard), then you can offer a sample."] = "Cumprimente primeiro (Triângulo / Y, F no teclado), depois dá para oferecer amostra.",
++	["The route is off."] = "A rota foi desligada.",
++	["Route set to the port. Ask again to take it off."] = "Rota para o porto definida. Peça de novo para desligar.",
++	["The package goes in a boot: walk to the back of any parked car."] = "O pacote vai no porta-malas: vá até a traseira de qualquer carro parado.",
++	["The package has to ride in the boot: get out and put it in at the back of the car."] = "O pacote precisa ir no porta-malas: saia e coloque na traseira do carro.",
++	["Your car is gone: the package is in your hand."] = "Seu carro sumiu: o pacote está na sua mão.",
++	["Somebody tipped off the police about your package. Lose them before you go home."] = "Alguém avisou a polícia do seu pacote. Despiste eles antes de ir para casa.",
++	["Word got out about your package: a crew is waiting up ahead to take it."] = "Vazou a notícia do seu pacote: uma equipe espera lá na frente para pegá-lo.",
++	["Somebody talked: a gang is waiting at the port for your shipment."] = "Alguém falou: uma gangue espera no porto pela sua carga.",
++	["Nobody has a tip for you: you know every plug there is."] = "Ninguém tem dica para você: você já conhece todos os plugs.",
++	["You have no cash to send."] = "Você não tem dinheiro para enviar.",
++	["Could not read your cash."] = "Não foi possível ler seu dinheiro.",
++	["Counting your cash: one second."] = "Contando seu dinheiro: um segundo.",
++	["Waypoint set to the drop-off."] = "Rota definida para o ponto de entrega.",
++	["Lawyer clears heat"] = "Limpar o calor",
++	["Buy a tip on a dealer"] = "Dica de traficante",
++	["Close the corner"] = "Fechar a esquina",
++	["8 men on the crew"] = "8 homens na equipe",
++	["Better guns"] = "Armas melhores",
++	["Armour for the crew"] = "Colete para a equipe",
++	["Corner {n1}, {n2} g"] = "Esquina {n1}, {n2} g",
++	["Owed to {a}"] = "Devendo a {a}",
++	["Hire {a} cook"] = "Contratar cozinheiro {a}",
++	["Lawyer's bill, pay some"] = "Conta do advogado, pagar parte",
++	["Plug's re-up, on credit"] = "Reposição do Plug, fiado",
++	["Open case, days left"] = "Processo aberto, dias restantes",
++	["Open case, lawyer unpaid"] = "Processo aberto, advogado sem pagar",
++	["Your turf, {n1} of {n2}"] = "Seu território, {n1} de {n2}",
++	["War {a}, {b} left"] = "Guerra {a}, faltam {b}",
++	["{a} tax {b}%, {c}"] = "{a} taxa {b}%, {c}",
++	["{a} truce{b}"] = "{a} trégua{b}",
++	["Supply {a}"] = "Suprimento {a}",
++	["Supply at {a}"] = "Suprimento em {a}",
++	["Supply at {n1}"] = "Suprimento no nível {n1}",
++	["Corners at {a}"] = "Esquinas em {a}",
++	["Corners at Weight mover"] = "Esquinas em Atravessador",
++	["Undercut"] = "Concorrência",
++	["Undercut, {a}"] = "Concorrência, {a}",
++	["Plug, {a}"] = "Plug, {a}",
++	["Rumour, find the plug"] = "Boato, ache o plug",
++	["Buy a plug tip"] = "Comprar dica de plug",
++	["Import {a}"] = "Importar {a}",
++	["Import size, {n1} kg"] = "Tamanho da importação, {n1} kg",
++	["Order the import"] = "Pedir a importação",
++	["At sea, minutes"] = "No mar, minutos",
++	["Package in the boot, home"] = "Pacote no porta-malas, casa",
++	["Take the package home"] = "Levar o pacote para casa",
++	["Shipment at the port"] = "Carga no porto",
++	["No one to hold a corner yet"] = "Ninguém para segurar uma esquina",
++	["The boss won't see you yet"] = "O chefe ainda não te recebe",
++	["A new face out here"] = "Uma cara nova por aqui",
++	["People know your name"] = "O pessoal sabe seu nome",
++	["They say you move weight"] = "Dizem que você move peso",
++	["The town runs through you"] = "A cidade passa por você",
++	["they want grams"] = "querem gramas",
++	["they want ounces"] = "querem 28 g",
++	["they want pounds"] = "querem 450 g",
++	["they want kilos"] = "querem quilos",
++	["Nobody will hold a corner for you yet. Somebody has to put in a word for you first."] = "Ninguém vai segurar uma esquina para você ainda. Alguém precisa falar bem de você primeiro.",
++	["You don't know anybody who would work for you yet."] = "Você ainda não conhece ninguém que trabalharia para você.",
++	["Tutorial done. Pay the Plug and keep your regulars: doors open as people trust you (TRAP, ORDERS shows where you stand)."] = "Tutorial concluído. Pague o Plug e mantenha seus clientes fixos: as portas abrem conforme confiam em você (TRAP, PEDIDOS mostra onde você está).",
++	["Weed"] = "Maconha",
++	["Cocaine"] = "Cocaína",
++	["Acid"] = "Ácido",
++	["Crystal"] = "Cristal",
++	["MDMA"] = "MDMA",
++	["Shrooms"] = "Cogumelos",
++	["Percocets"] = "Percocets",
++	["Purple Drank"] = "Purple Drank",
++	["THC Vapes"] = "Vapes de THC",
++	["Steroids"] = "Esteroides",
++	["Crack"] = "Crack",
++	["ounces"] = "porções de 28 g",
++}
+diff --color -ruN a/lib/drug_loc_pt_BR_imperial.luau b/lib/drug_loc_pt_BR_imperial.luau
+--- a/lib/drug_loc_pt_BR_imperial.luau	1969-12-31 21:00:00.000000000 -0300
++++ b/lib/drug_loc_pt_BR_imperial.luau	2026-12-23 21:11:10.507287934 -0300
+@@ -0,0 +1,19 @@
++-- pt-BR texts with ounces and pounds (drug_language.luau: units = "imperial"); the default is grams.
++return {
++	["Ounce dealer"] = "Vendedor de onça",
++	["Break ounces down, pack joints and baggies, stash."] = "Quebre onças, embale baseados e sacolés, guarde.",
++	["Stash empty - break down an ounce in a drug lab"] = "Estoque vazio - quebre uma onça num laboratório",
++	["The Plug: {where} Today I've got {items} and {n} more. Prices are an ounce."] = "O Plug: {where} Hoje tenho {items} e mais {n}. Preços por onça.",
++	["The Plug: {where} Today I've got {items}. Prices are an ounce."] = "O Plug: {where} Hoje tenho {items}. Preços por onça.",
++	["Tutorial done. Earn $2,500 to reach Ounce dealer: every level unlocks more (TRAP, ORDERS shows your level)."] = "Tutorial concluído. Ganhe $2,500 para virar Vendedor de onça: cada nível libera mais (TRAP, PEDIDOS mostra seu nível).",
++	["at the Plug, {lock} and press {y}. Buy an ounce with your cash."] = "no Plug, {lock} e aperte {y}. Compre uma onça com seu dinheiro.",
++	["{y} on the Cooker: \"Break down one\" turns the game's drug items into grams. Grams are what you sell; an ounce from the Plug is grams already."] = "{y} no Cooker: \"Break down one\" transforma os itens de droga do jogo em gramas. Gramas é o que você vende; a onça do Plug já vem em gramas.",
++	["carry more than an ounce and you wear a backpack; more than a pound, a duffel bag. They go when the drugs do."] = "leve mais de uma onça e você usa mochila; mais de uma libra, bolsa de lona. Somem junto com a droga.",
++	["your name grows with the money you earn: Ounce dealer at $2,500, Weight mover at $25,000, Kingpin at $150,000. Each brings bigger orders and unlocks more. TRAP, ORDERS shows where you stand."] = "seu nome cresce com o dinheiro: Vendedor de onça com $2,500, Distribuidor com $25,000, Chefão com $150,000. Cada um traz pedidos maiores e libera mais. TRAP, PEDIDOS mostra onde você está.",
++	["at the boss: {lock} and press {y}, \"Talk business\". He orders ounces at 65% of the street price. Carry them to his men on any block of theirs, on foot, within 2 game days: you sell there free for 3 days."] = "no chefe: {lock} e aperte {y}, \"Talk business\". Ele pede onças a 65% do preço de rua. Leve aos caras dele em qualquer quarteirão, a pé, em 2 dias de jogo: você vende lá livre por 3 dias.",
++	["TRAP, ORDERS, \"Post up\": customers walk up to you for an ounce or less, one every few seconds, twice as often near a corner of yours. Walk around as you like. Bigger orders still text for delivery."] = "TRAP, PEDIDOS, \"Ficar de plantão\": clientes vêm até você por uma onça ou menos, um a cada poucos segundos, o dobro perto de uma esquina sua. Ande à vontade. Pedidos grandes ainda vêm por mensagem.",
++	["Dealing is on, but your stash is empty: break down an ounce in a drug lab first."] = "Você está vendendo, mas o estoque está vazio: quebre uma onça num laboratório primeiro.",
++	["they want ounces"] = "querem onças",
++	["they want pounds"] = "querem libras",
++	["ounces"] = "onças",
++}
